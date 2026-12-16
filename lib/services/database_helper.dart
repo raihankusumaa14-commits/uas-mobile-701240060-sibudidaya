@@ -1,1 +1,218 @@
+import 'package:sqflite/sqflite.dart';
+import 'package:path/path.dart';
 
+import '../models/kolam_model.dart';
+import '../models/ikan_model.dart';
+import '../models/pakan_model.dart';
+import '../models/pertumbuhan_model.dart';
+
+class DatabaseHelper {
+  DatabaseHelper._internal();
+
+  static final DatabaseHelper instance = DatabaseHelper._internal();
+
+  static Database? _database;
+
+  Future<Database> get database async {
+    if (_database != null) return _database!;
+    _database = await _initDatabase();
+    return _database!;
+  }
+
+  Future<Database> _initDatabase() async {
+    final dbPath = await getDatabasesPath();
+    final path = join(dbPath, 'sibudidaya.db');
+
+    return await openDatabase(
+      path,
+      version: 1,
+      onConfigure: (db) async {
+        await db.execute('PRAGMA foreign_keys = ON');
+      },
+      onCreate: (db, version) async {
+        await db.execute('''
+          CREATE TABLE kolam (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            nama TEXT NOT NULL,
+            panjang REAL NOT NULL,
+            lebar REAL NOT NULL,
+            kedalaman REAL NOT NULL,
+            created_at TEXT NOT NULL
+          )
+        ''');
+
+        await db.execute('''
+          CREATE TABLE ikan (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            kolam_id INTEGER NOT NULL,
+            nama_ikan TEXT NOT NULL,
+            jumlah INTEGER NOT NULL,
+            tanggal_tebar TEXT NOT NULL,
+            keterangan TEXT,
+            FOREIGN KEY (kolam_id) REFERENCES kolam(id)
+              ON DELETE CASCADE
+          )
+        ''');
+
+        await db.execute('''
+          CREATE TABLE pakan (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            kolam_id INTEGER NOT NULL,
+            jenis_pakan TEXT NOT NULL,
+            jumlah REAL NOT NULL,
+            satuan TEXT NOT NULL,
+            tanggal TEXT NOT NULL,
+            keterangan TEXT,
+            FOREIGN KEY (kolam_id) REFERENCES kolam(id)
+              ON DELETE CASCADE
+          )
+        ''');
+
+        await db.execute('''
+          CREATE TABLE pertumbuhan (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ikan_id INTEGER NOT NULL,
+            berat REAL NOT NULL,
+            panjang REAL NOT NULL,
+            tanggal TEXT NOT NULL,
+            keterangan TEXT,
+            FOREIGN KEY (ikan_id) REFERENCES ikan(id)
+              ON DELETE CASCADE
+          )
+        ''');
+      },
+    );
+  }
+
+  // ==================== DATA KOLAM ====================
+
+  Future<int> insertKolam(KolamModel data) async {
+    final db = await database;
+    return await db.insert('kolam', data.toMap());
+  }
+
+  Future<List<KolamModel>> getAllKolam() async {
+    final db = await database;
+    final result = await db.query('kolam', orderBy: 'id DESC');
+
+    return result.map((e) => KolamModel.fromMap(e)).toList();
+  }
+
+  Future<int> updateKolam(KolamModel data) async {
+    final db = await database;
+    return await db.update(
+      'kolam',
+      data.toMap(),
+      where: 'id = ?',
+      whereArgs: [data.id],
+    );
+  }
+
+  Future<int> deleteKolam(int id) async {
+    final db = await database;
+    return await db.delete(
+      'kolam',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  // ==================== DATA IKAN ====================
+
+  Future<int> insertIkan(IkanModel data) async {
+    final db = await database;
+    return await db.insert('ikan', data.toMap());
+  }
+
+  Future<List<IkanModel>> getAllIkan() async {
+    final db = await database;
+    final result = await db.query('ikan', orderBy: 'id DESC');
+
+    return result.map((e) => IkanModel.fromMap(e)).toList();
+  }
+
+  Future<int> updateIkan(IkanModel data) async {
+    final db = await database;
+    return await db.update(
+      'ikan',
+      data.toMap(),
+      where: 'id = ?',
+      whereArgs: [data.id],
+    );
+  }
+
+  Future<int> deleteIkan(int id) async {
+    final db = await database;
+    return await db.delete(
+      'ikan',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  // ==================== DATA PAKAN ====================
+
+  Future<int> insertPakan(PakanModel data) async {
+    final db = await database;
+    return await db.insert('pakan', data.toMap());
+  }
+
+  Future<List<PakanModel>> getAllPakan() async {
+    final db = await database;
+    final result = await db.query('pakan', orderBy: 'id DESC');
+
+    return result.map((e) => PakanModel.fromMap(e)).toList();
+  }
+
+  Future<int> updatePakan(PakanModel data) async {
+    final db = await database;
+    return await db.update(
+      'pakan',
+      data.toMap(),
+      where: 'id = ?',
+      whereArgs: [data.id],
+    );
+  }
+
+  Future<int> deletePakan(int id) async {
+    final db = await database;
+    return await db.delete(
+      'pakan',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  // ==================== DATA PERTUMBUHAN ====================
+
+  Future<int> insertPertumbuhan(PertumbuhanModel data) async {
+    final db = await database;
+    return await db.insert('pertumbuhan', data.toMap());
+  }
+
+  Future<List<PertumbuhanModel>> getAllPertumbuhan() async {
+    final db = await database;
+    final result = await db.query('pertumbuhan', orderBy: 'id DESC');
+
+    return result.map((e) => PertumbuhanModel.fromMap(e)).toList();
+  }
+
+  Future<int> updatePertumbuhan(PertumbuhanModel data) async {
+    final db = await database;
+    return await db.update(
+      'pertumbuhan',
+      data.toMap(),
+      where: 'id = ?',
+      whereArgs: [data.id],
+    );
+  }
+
+  Future<int> deletePertumbuhan(int id) async {
+    final db = await database;
+    return await db.delete(
+      'pertumbuhan',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+}

@@ -1,1 +1,229 @@
+import 'package:flutter/material.dart';
+import '../models/ikan_model.dart';
+import '../services/database_helper.dart';
 
+class IkanScreen extends StatefulWidget {
+  const IkanScreen({super.key});
+
+  @override
+  State<IkanScreen> createState() => _IkanScreenState();
+}
+
+class _IkanScreenState extends State<IkanScreen> {
+  List<IkanModel> daftarIkan = [];
+  List<Map<String, dynamic>> daftarKolam = [];
+  bool loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    muatData();
+  }
+
+  Future<void> muatData() async {
+    final db = await DatabaseHelper.instance.database;
+    final ikan = await DatabaseHelper.instance.getAllIkan();
+    final kolam = await db.query('kolam');
+
+    if (!mounted) return;
+
+    setState(() {
+      daftarIkan = ikan;
+      daftarKolam = kolam;
+      loading = false;
+    });
+  }
+
+  Future<void> tambahIkan() async {
+    if (daftarKolam.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Tambahkan kolam terlebih dahulu')),
+      );
+      return;
+    }
+
+    final nama = TextEditingController();
+    final jumlah = TextEditingController();
+    final keterangan = TextEditingController();
+    int kolamId = daftarKolam.first['id'] as int;
+    DateTime tanggal = DateTime.now();
+    final formKey = GlobalKey<FormState>();
+
+    await showDialog(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Tambah Data Ikan'),
+          content: Form(
+            key: formKey,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    controller: nama,
+                    decoration: const InputDecoration(
+                      labelText: 'Jenis ikan',
+                      hintText: 'Contoh: Lele, Nila, Patin',
+                    ),
+                    validator: (v) => v == null || v.trim().isEmpty
+                        ? 'Jenis ikan wajib diisi'
+                        : null,
+                  ),
+                  TextFormField(
+                    controller: jumlah,
+                    decoration: const InputDecoration(
+                      labelText: 'Jumlah bibit (ekor)',
+                    ),
+                    keyboardType: TextInputType.number,
+                    validator: (v) {
+                      final n = int.tryParse(v ?? '');
+                      if (n == null || n <= 0) {
+                        return 'Masukkan jumlah yang benar';
+                      }
+                      return null;
+                    },
+                  ),
+                  DropdownButtonFormField<int>(
+                    value: kolamId,
+                    decoration: const InputDecoration(labelText: 'Pilih kolam'),
+                    items: daftarKolam.map((kolam) {
+                      return DropdownMenuItem<int>(
+                        value: kolam['id'] as int,
+                        child: Text(kolam['nama'] as String),
+                      );
+                    }).toList(),
+                    onChanged: (value) {
+                      if (value != null) {
+                        setDialogState(() => kolamId = value);
+                      }
+                    },
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Tanggal tebar'),
+                    subtitle: Text(
+                      '${tanggal.day}/${tanggal.month}/${tanggal.year}',
+                    ),
+                    trailing: const Icon(Icons.calendar_month),
+                    onTap: () async {
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate: tanggal,
+                        firstDate: DateTime(2000),
+                        lastDate: DateTime.now(),
+                      );
+                      if (picked != null) {
+                        setDialogState(() => tanggal = picked);
+                      }
+                    },
+                  ),
+                  TextFormField(
+                    controller: keterangan,
+                    decoration: const InputDecoration(
+                      labelText: 'Keterangan (opsional)',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Batal'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                if (!formKey.currentState!.validate()) return;
+
+                await DatabaseHelper.instance.insertIkan(
+                  IkanModel(
+                    kolamId: kolamId,
+                    namaIkan: nama.text.trim(),
+                    jumlah: int.parse(jumlah.text),
+                    tanggalTebar: tanggal,
+                    keterangan: keterangan.text.trim(),
+                  ),
+                );
+
+                if (dialogContext.mounted) {
+                  Navigator.pop(dialogContext);
+                }
+                await muatData();
+              },
+              child: const Text('Simpan'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    nama.dispose();
+    jumlah.dispose();
+    keterangan.dispose();
+  }
+
+  Future<void> hapusIkan(int id) async {
+    await DatabaseHelper.instance.deleteIkan(id);
+    await muatData();
+  }
+
+  String namaKolam(int id) {
+    final hasil = daftarKolam.where((k) => k['id'] == id);
+    return hasil.isEmpty ? 'Kolam tidak ditemukan' : hasil.first['nama'];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Data Ikan'),
+        backgroundColor: Colors.teal,
+        foregroundColor: Colors.white,
+      ),
+      body: loading
+          ? const Center(child: CircularProgressIndicator())
+          : daftarIkan.isEmpty
+              ? const Center(child: Text('Belum ada data ikan.'))
+              : ListView.builder(
+                  itemCount: daftarIkan.length,
+                  itemBuilder: (context, index) {
+                    final ikan = daftarIkan[index];
+
+                    return Card(
+                      margin: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      child: ListTile(
+                        leading: const CircleAvatar(
+                          child: Icon(Icons.set_meal),
+                        ),
+                        title: Text(ikan.namaIkan),
+                        subtitle: Text(
+                          '${ikan.jumlah} ekor\n'
+                          'Kolam: ${namaKolam(ikan.kolamId)}\n'
+                          'Tanggal tebar: ${ikan.tanggalTebar.day}/'
+                          '${ikan.tanggalTebar.month}/'
+                          '${ikan.tanggalTebar.year}',
+                        ),
+                        isThreeLine: true,
+                        trailing: IconButton(
+                          icon: const Icon(
+                            Icons.delete,
+                            color: Colors.red,
+                          ),
+                          onPressed: () => hapusIkan(ikan.id!),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: tambahIkan,
+        child: const Icon(Icons.add),
+      ),
+    );
+  }
+}

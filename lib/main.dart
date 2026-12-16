@@ -1,12 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import 'providers/app_provider.dart';
 import 'screens/kolam_screen.dart';
 import 'screens/ikan_screen.dart';
 import 'screens/pakan_screen.dart';
 import 'screens/pertumbuhan_screen.dart';
 
 void main() {
-  runApp(const SiBudidayaApp());
+  runApp(
+    ChangeNotifierProvider(
+      create: (_) => AppProvider(),
+      child: const SiBudidayaApp(),
+    ),
+  );
 }
 
 class SiBudidayaApp extends StatelessWidget {
@@ -26,65 +33,58 @@ class SiBudidayaApp extends StatelessWidget {
   }
 }
 
-class MainPage extends StatefulWidget {
+class MainPage extends StatelessWidget {
   const MainPage({super.key});
 
   @override
-  State<MainPage> createState() => _MainPageState();
-}
-
-class _MainPageState extends State<MainPage> {
-  int currentIndex = 0;
-
-  void pindahHalaman(int index) {
-    setState(() {
-      currentIndex = index;
-    });
-  }
-
-  @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: IndexedStack(
-        index: currentIndex,
-        children: [
-          DashboardPage(onNavigate: pindahHalaman),
-          const KolamScreen(),
-          const IkanScreen(),
-          const PakanScreen(),
-          const PertumbuhanScreen(),
-        ],
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: currentIndex,
-        onDestinationSelected: pindahHalaman,
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.dashboard_outlined),
-            selectedIcon: Icon(Icons.dashboard),
-            label: 'Beranda',
+    return Consumer<AppProvider>(
+      builder: (context, provider, child) {
+        return Scaffold(
+          body: IndexedStack(
+            index: provider.currentIndex,
+            children: [
+              DashboardPage(
+                onNavigate: provider.changePage,
+              ),
+              const KolamScreen(),
+              const IkanScreen(),
+              const PakanScreen(),
+              const PertumbuhanScreen(),
+            ],
           ),
-          NavigationDestination(
-            icon: Icon(Icons.water_outlined),
-            selectedIcon: Icon(Icons.water),
-            label: 'Kolam',
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: provider.currentIndex,
+            onDestinationSelected: provider.changePage,
+            destinations: const [
+              NavigationDestination(
+                icon: Icon(Icons.dashboard_outlined),
+                selectedIcon: Icon(Icons.dashboard),
+                label: 'Beranda',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.water_outlined),
+                selectedIcon: Icon(Icons.water),
+                label: 'Kolam',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.set_meal_outlined),
+                selectedIcon: Icon(Icons.set_meal),
+                label: 'Ikan',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.restaurant_outlined),
+                selectedIcon: Icon(Icons.restaurant),
+                label: 'Pakan',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.trending_up),
+                label: 'Pertumbuhan',
+              ),
+            ],
           ),
-          NavigationDestination(
-            icon: Icon(Icons.set_meal_outlined),
-            selectedIcon: Icon(Icons.set_meal),
-            label: 'Ikan',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.restaurant_outlined),
-            selectedIcon: Icon(Icons.restaurant),
-            label: 'Pakan',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.trending_up),
-            label: 'Pertumbuhan',
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -185,4 +185,3 @@ class DashboardPage extends StatelessWidget {
     );
   }
 }
-

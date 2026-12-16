@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -6,6 +7,7 @@ import 'screens/kolam_screen.dart';
 import 'screens/ikan_screen.dart';
 import 'screens/pakan_screen.dart';
 import 'screens/pertumbuhan_screen.dart';
+import 'screens/kualitas_air_screen.dart';
 
 void main() {
   runApp(
@@ -51,6 +53,7 @@ class MainPage extends StatelessWidget {
               const IkanScreen(),
               const PakanScreen(),
               const PertumbuhanScreen(),
+              const KualitasAirScreen(),
             ],
           ),
           bottomNavigationBar: NavigationBar(
@@ -80,6 +83,11 @@ class MainPage extends StatelessWidget {
               NavigationDestination(
                 icon: Icon(Icons.trending_up),
                 label: 'Pertumbuhan',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.water_drop_outlined),
+                selectedIcon: Icon(Icons.water_drop),
+                label: 'Kualitas Air',
               ),
             ],
           ),
@@ -155,6 +163,12 @@ class DashboardPage extends StatelessWidget {
               'Pantau berat dan panjang ikan',
               4,
             ),
+            _menuCard(
+              Icons.water_drop,
+              'Kualitas Air',
+              'Catat suhu dan pH air kolam',
+              5,
+            ),
           ],
         ),
       ),
@@ -185,3 +199,4 @@ class DashboardPage extends StatelessWidget {
     );
   }
 }
+

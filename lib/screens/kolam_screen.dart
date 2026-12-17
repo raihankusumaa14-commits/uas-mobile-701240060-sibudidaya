@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
 import '../models/kolam_model.dart';
+import '../providers/app_provider.dart';
 import '../services/database_helper.dart';
 
 class KolamScreen extends StatefulWidget {
@@ -10,31 +13,14 @@ class KolamScreen extends StatefulWidget {
 }
 
 class _KolamScreenState extends State<KolamScreen> {
-  List<KolamModel> daftarKolam = [];
-  bool loading = true;
-
   @override
   void initState() {
     super.initState();
-    muatKolam();
-  }
-
-  Future<void> muatKolam() async {
-    try {
-      final data = await DatabaseHelper.instance.getAllKolam();
-      if (!mounted) return;
-
-      setState(() {
-        daftarKolam = data;
-        loading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => loading = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal memuat kolam: $e')),
-      );
-    }
+    Future.microtask(() {
+      if (mounted) {
+        context.read<AppProvider>().loadKolam();
+      }
+    });
   }
 
   Future<void> tambahKolam({KolamModel? kolam}) async {
@@ -131,9 +117,10 @@ class _KolamScreenState extends State<KolamScreen> {
                   await DatabaseHelper.instance.insertKolam(data);
                 }
 
+                await context.read<AppProvider>().refreshKolam();
+
                 if (!dialogContext.mounted) return;
                 Navigator.pop(dialogContext);
-                await muatKolam();
               } catch (e) {
                 if (!dialogContext.mounted) return;
                 ScaffoldMessenger.of(dialogContext).showSnackBar(
@@ -161,6 +148,7 @@ class _KolamScreenState extends State<KolamScreen> {
     if (angka == null || angka <= 0) {
       return 'Masukkan angka lebih dari 0';
     }
+
     return null;
   }
 
@@ -195,7 +183,7 @@ class _KolamScreenState extends State<KolamScreen> {
 
     try {
       await DatabaseHelper.instance.deleteKolam(id);
-      await muatKolam();
+      await context.read<AppProvider>().refreshKolam();
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -206,56 +194,83 @@ class _KolamScreenState extends State<KolamScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final provider = context.watch<AppProvider>();
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Data Kolam'),
         backgroundColor: Colors.teal,
         foregroundColor: Colors.white,
       ),
-      body: loading
+      body: provider.isLoading
           ? const Center(child: CircularProgressIndicator())
-          : daftarKolam.isEmpty
-              ? const Center(
-                  child: Text('Belum ada data kolam. Tambahkan kolam.'),
+          : provider.errorMessage != null
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(provider.errorMessage!),
+                      const SizedBox(height: 12),
+                      ElevatedButton(
+                        onPressed: provider.refreshKolam,
+                        child: const Text('Coba Lagi'),
+                      ),
+                    ],
+                  ),
                 )
-              : ListView.builder(
-                  itemCount: daftarKolam.length,
-                  itemBuilder: (context, index) {
-                    final kolam = daftarKolam[index];
+              : provider.kolamList.isEmpty
+                  ? const Center(
+                      child: Text(
+                        'Belum ada data kolam. Tambahkan kolam.',
+                      ),
+                    )
+                  : ListView.builder(
+                      itemCount: provider.kolamList.length,
+                      itemBuilder: (context, index) {
+                        final kolam = provider.kolamList[index];
 
-                    return Card(
-                      margin: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      child: ListTile(
-                        leading: const CircleAvatar(
-                          child: Icon(Icons.water),
-                        ),
-                        title: Text(kolam.nama),
-                        subtitle: Text(
-                          '${kolam.panjang} × ${kolam.lebar} × '
-                          '${kolam.kedalaman} m\n'
-                          'Volume: ${kolam.volumeM3.toStringAsFixed(2)} m³',
-                        ),
-                        isThreeLine: true,
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              icon: const Icon(Icons.edit, color: Colors.blue),
-                              onPressed: () => tambahKolam(kolam: kolam),
+                        return Card(
+                          margin: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          child: ListTile(
+                            leading: const CircleAvatar(
+                              child: Icon(Icons.water),
                             ),
-                            IconButton(
-                              icon: const Icon(Icons.delete, color: Colors.red),
-                              onPressed: () => hapusKolam(kolam.id!),
+                            title: Text(kolam.nama),
+                            subtitle: Text(
+                              '${kolam.panjang} × ${kolam.lebar} × '
+                              '${kolam.kedalaman} m\n'
+                              'Volume: '
+                              '${kolam.volumeM3.toStringAsFixed(2)} m³',
                             ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
+                            isThreeLine: true,
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  icon: const Icon(
+                                    Icons.edit,
+                                    color: Colors.blue,
+                                  ),
+                                  onPressed: () =>
+                                      tambahKolam(kolam: kolam),
+                                ),
+                                IconButton(
+                                  icon: const Icon(
+                                    Icons.delete,
+                                    color: Colors.red,
+                                  ),
+                                  onPressed: () =>
+                                      hapusKolam(kolam.id!),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
       floatingActionButton: FloatingActionButton(
         onPressed: () => tambahKolam(),
         child: const Icon(Icons.add),

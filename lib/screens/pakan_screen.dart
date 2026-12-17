@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -149,183 +150,185 @@ class _PakanScreenState extends State<PakanScreen> {
 
     final formKey = GlobalKey<FormState>();
 
-    await showDialog(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: Text(
-            data == null
-                ? 'Tambah Pemberian Pakan'
-                : 'Edit Pemberian Pakan',
-          ),
-          content: Form(
-            key: formKey,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextFormField(
-                    controller: jenis,
-                    decoration: const InputDecoration(
-                      labelText: 'Jenis pakan',
-                      hintText: 'Contoh: Pelet',
-                    ),
-                    validator: (value) {
-                      if (value == null ||
-                          value.trim().isEmpty) {
-                        return 'Jenis pakan wajib diisi';
-                      }
-                      return null;
-                    },
-                  ),
-                  TextFormField(
-                    controller: jumlah,
-                    decoration: const InputDecoration(
-                      labelText: 'Jumlah pakan',
-                    ),
-                    keyboardType:
-                        const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    validator: (value) {
-                      final angka = double.tryParse(
-                        (value ?? '').replaceAll(',', '.'),
-                      );
-
-                      if (angka == null ||
-                          !angka.isFinite ||
-                          angka <= 0) {
-                        return 'Masukkan jumlah yang benar';
-                      }
-
-                      return null;
-                    },
-                  ),
-                  DropdownButtonFormField<String>(
-                    value: satuan,
-                    decoration: const InputDecoration(
-                      labelText: 'Satuan',
-                    ),
-                    items: const [
-                      DropdownMenuItem(
-                        value: 'gram',
-                        child: Text('Gram'),
+    try {
+      await showDialog(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: Text(
+              data == null
+                  ? 'Tambah Pemberian Pakan'
+                  : 'Edit Pemberian Pakan',
+            ),
+            content: Form(
+              key: formKey,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextFormField(
+                      controller: jenis,
+                      decoration: const InputDecoration(
+                        labelText: 'Jenis pakan',
+                        hintText: 'Contoh: Pelet',
                       ),
-                      DropdownMenuItem(
-                        value: 'kg',
-                        child: Text('Kilogram'),
+                      validator: (value) {
+                        if (value == null ||
+                            value.trim().isEmpty) {
+                          return 'Jenis pakan wajib diisi';
+                        }
+                        return null;
+                      },
+                    ),
+                    TextFormField(
+                      controller: jumlah,
+                      decoration: const InputDecoration(
+                        labelText: 'Jumlah pakan',
                       ),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) {
-                        setDialogState(() => satuan = value);
-                      }
-                    },
-                  ),
-                  DropdownButtonFormField<int>(
-                    value: kolamId,
-                    decoration: const InputDecoration(
-                      labelText: 'Pilih kolam',
-                    ),
-                    items: daftarKolam.map((kolam) {
-                      return DropdownMenuItem<int>(
-                        value: kolam.id,
-                        child: Text(kolam.nama),
-                      );
-                    }).toList(),
-                    onChanged: (value) {
-                      if (value != null) {
-                        setDialogState(() => kolamId = value);
-                      }
-                    },
-                  ),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Tanggal pemberian'),
-                    subtitle: Text(
-                      '${tanggal.day}/${tanggal.month}/${tanggal.year}',
-                    ),
-                    trailing: const Icon(Icons.calendar_month),
-                    onTap: () async {
-                      final picked = await showDatePicker(
-                        context: dialogContext,
-                        initialDate: tanggal,
-                        firstDate: DateTime(2000),
-                        lastDate: DateTime.now(),
-                      );
+                      keyboardType:
+                          const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      validator: (value) {
+                        final angka = double.tryParse(
+                          (value ?? '').replaceAll(',', '.'),
+                        );
 
-                      if (picked != null) {
-                        setDialogState(() => tanggal = picked);
-                      }
-                    },
-                  ),
-                  TextFormField(
-                    controller: keterangan,
-                    decoration: const InputDecoration(
-                      labelText: 'Keterangan (opsional)',
+                        if (angka == null ||
+                            !angka.isFinite ||
+                            angka <= 0) {
+                          return 'Masukkan jumlah yang benar';
+                        }
+
+                        return null;
+                      },
                     ),
-                    maxLines: 2,
-                  ),
-                ],
+                    DropdownButtonFormField<String>(
+                      initialValue: satuan,
+                      decoration: const InputDecoration(
+                        labelText: 'Satuan',
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'gram',
+                          child: Text('Gram'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'kg',
+                          child: Text('Kilogram'),
+                        ),
+                      ],
+                      onChanged: (value) {
+                        if (value != null) {
+                          setDialogState(() => satuan = value);
+                        }
+                      },
+                    ),
+                    DropdownButtonFormField<int>(
+                      initialValue: kolamId,
+                      decoration: const InputDecoration(
+                        labelText: 'Pilih kolam',
+                      ),
+                      items: daftarKolam.map((kolam) {
+                        return DropdownMenuItem<int>(
+                          value: kolam.id,
+                          child: Text(kolam.nama),
+                        );
+                      }).toList(),
+                      onChanged: (value) {
+                        if (value != null) {
+                          setDialogState(() => kolamId = value);
+                        }
+                      },
+                    ),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Tanggal pemberian'),
+                      subtitle: Text(
+                        '${tanggal.day}/${tanggal.month}/${tanggal.year}',
+                      ),
+                      trailing: const Icon(Icons.calendar_month),
+                      onTap: () async {
+                        final picked = await showDatePicker(
+                          context: dialogContext,
+                          initialDate: tanggal,
+                          firstDate: DateTime(2000),
+                          lastDate: DateTime.now(),
+                        );
+
+                        if (picked != null) {
+                          setDialogState(() => tanggal = picked);
+                        }
+                      },
+                    ),
+                    TextFormField(
+                      controller: keterangan,
+                      decoration: const InputDecoration(
+                        labelText: 'Keterangan (opsional)',
+                      ),
+                      maxLines: 2,
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Batal'),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                if (!formKey.currentState!.validate()) {
-                  return;
-                }
-
-                final pakan = PakanModel(
-                  id: data?.id,
-                  kolamId: kolamId,
-                  jenisPakan: jenis.text.trim(),
-                  jumlah: double.parse(
-                    jumlah.text.replaceAll(',', '.'),
-                  ),
-                  satuan: satuan,
-                  tanggal: tanggal,
-                  keterangan: keterangan.text.trim(),
-                );
-
-                try {
-                  if (data == null) {
-                    await DatabaseHelper.instance.insertPakan(pakan);
-                  } else {
-                    await DatabaseHelper.instance.updatePakan(pakan);
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Batal'),
+              ),
+              ElevatedButton(
+                onPressed: () async {
+                  if (!formKey.currentState!.validate()) {
+                    return;
                   }
 
-                  if (!dialogContext.mounted) return;
-
-                  Navigator.pop(dialogContext);
-                  await muatPakan();
-                } catch (e) {
-                  if (!dialogContext.mounted) return;
-
-                  ScaffoldMessenger.of(dialogContext).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        'Gagal menyimpan data pakan: $e',
-                      ),
+                  final pakan = PakanModel(
+                    id: data?.id,
+                    kolamId: kolamId,
+                    jenisPakan: jenis.text.trim(),
+                    jumlah: double.parse(
+                      jumlah.text.replaceAll(',', '.'),
                     ),
+                    satuan: satuan,
+                    tanggal: tanggal,
+                    keterangan: keterangan.text.trim(),
                   );
-                }
-              },
-              child: const Text('Simpan'),
-            ),
-          ],
-        ),
-      ),
-    );
 
-    jenis.dispose();
-    jumlah.dispose();
-    keterangan.dispose();
+                  try {
+                    if (data == null) {
+                      await DatabaseHelper.instance.insertPakan(pakan);
+                    } else {
+                      await DatabaseHelper.instance.updatePakan(pakan);
+                    }
+
+                    if (!dialogContext.mounted) return;
+
+                    Navigator.pop(dialogContext);
+                    await muatPakan();
+                  } catch (e) {
+                    if (!dialogContext.mounted) return;
+
+                    ScaffoldMessenger.of(dialogContext).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          'Gagal menyimpan data pakan: $e',
+                        ),
+                      ),
+                    );
+                  }
+                },
+                child: const Text('Simpan'),
+              ),
+            ],
+          ),
+        ),
+      );
+    } finally {
+      jenis.dispose();
+      jumlah.dispose();
+      keterangan.dispose();
+    }
   }
 
   Future<void> hapusPakan(int id) async {
@@ -567,4 +570,3 @@ class _PakanScreenState extends State<PakanScreen> {
     );
   }
 }
-

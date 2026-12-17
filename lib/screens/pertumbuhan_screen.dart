@@ -211,7 +211,7 @@ class _PertumbuhanScreenState extends State<PertumbuhanScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   DropdownButtonFormField<int>(
-                    value: ikanId,
+                    initialValue: ikanId,
                     decoration: const InputDecoration(
                       labelText: 'Pilih jenis ikan',
                     ),
@@ -543,7 +543,7 @@ class _PertumbuhanScreenState extends State<PertumbuhanScreen> {
                             vertical: 4,
                           ),
                           child: DropdownButtonFormField<int?>(
-                            value: filterIkanId,
+                            initialValue: filterIkanId,
                             decoration: const InputDecoration(
                               labelText: 'Filter jenis ikan',
                               border: OutlineInputBorder(),

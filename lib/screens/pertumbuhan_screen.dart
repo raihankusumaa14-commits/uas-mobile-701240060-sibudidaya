@@ -1,6 +1,10 @@
+
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
 import '../models/pertumbuhan_model.dart';
 import '../services/database_helper.dart';
+import '../providers/app_provider.dart';
 
 class PertumbuhanScreen extends StatefulWidget {
   const PertumbuhanScreen({super.key});
@@ -11,34 +15,53 @@ class PertumbuhanScreen extends StatefulWidget {
 
 class _PertumbuhanScreenState extends State<PertumbuhanScreen> {
   List<PertumbuhanModel> daftarPertumbuhan = [];
-  List<Map<String, dynamic>> daftarIkan = [];
   bool loading = true;
 
   @override
   void initState() {
     super.initState();
-    muatData();
-  }
 
-  Future<void> muatData() async {
-    final db = await DatabaseHelper.instance.database;
-    final pertumbuhan =
-        await DatabaseHelper.instance.getAllPertumbuhan();
-    final ikan = await db.query('ikan');
+    Future.microtask(() async {
+      if (!mounted) return;
 
-    if (!mounted) return;
-
-    setState(() {
-      daftarPertumbuhan = pertumbuhan;
-      daftarIkan = ikan;
-      loading = false;
+      await context.read<AppProvider>().loadIkan();
+      await muatData();
     });
   }
 
+  Future<void> muatData() async {
+    try {
+      final pertumbuhan =
+          await DatabaseHelper.instance.getAllPertumbuhan();
+
+      if (!mounted) return;
+
+      setState(() {
+        daftarPertumbuhan = pertumbuhan;
+        loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        loading = false;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal memuat pertumbuhan: $e')),
+      );
+    }
+  }
+
   Future<void> tambahPertumbuhan() async {
+    final provider = context.read<AppProvider>();
+    final daftarIkan = provider.ikanList;
+
     if (daftarIkan.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Tambahkan data ikan terlebih dahulu')),
+        const SnackBar(
+          content: Text('Tambahkan data ikan terlebih dahulu'),
+        ),
       );
       return;
     }
@@ -46,6 +69,7 @@ class _PertumbuhanScreenState extends State<PertumbuhanScreen> {
     final berat = TextEditingController();
     final panjang = TextEditingController();
     final keterangan = TextEditingController();
+
     int ikanId = daftarIkan.first['id'] as int;
     DateTime tanggal = DateTime.now();
     final formKey = GlobalKey<FormState>();
@@ -112,6 +136,7 @@ class _PertumbuhanScreenState extends State<PertumbuhanScreen> {
                         firstDate: DateTime(2000),
                         lastDate: DateTime.now(),
                       );
+
                       if (picked != null) {
                         setDialogState(() => tanggal = picked);
                       }
@@ -153,6 +178,7 @@ class _PertumbuhanScreenState extends State<PertumbuhanScreen> {
                 if (dialogContext.mounted) {
                   Navigator.pop(dialogContext);
                 }
+
                 await muatData();
               },
               child: const Text('Simpan'),
@@ -175,16 +201,40 @@ class _PertumbuhanScreenState extends State<PertumbuhanScreen> {
     if (angka == null || angka <= 0) {
       return 'Masukkan angka lebih dari 0';
     }
+
     return null;
   }
 
   Future<void> hapusPertumbuhan(int id) async {
-    await DatabaseHelper.instance.deletePertumbuhan(id);
-    await muatData();
+    final konfirmasi = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Hapus Catatan'),
+        content: const Text(
+          'Yakin ingin menghapus catatan pertumbuhan ini?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+
+    if (konfirmasi == true) {
+      await DatabaseHelper.instance.deletePertumbuhan(id);
+      await muatData();
+    }
   }
 
-  String namaIkan(int id) {
-    final hasil = daftarIkan.where((i) => i['id'] == id);
+  String namaIkan(int id, List<Map<String, dynamic>> daftarIkan) {
+    final hasil = daftarIkan.where((ikan) => ikan['id'] == id);
+
     return hasil.isEmpty
         ? 'Ikan tidak ditemukan'
         : hasil.first['nama_ikan'] as String;
@@ -192,52 +242,75 @@ class _PertumbuhanScreenState extends State<PertumbuhanScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final provider = context.watch<AppProvider>();
+    final daftarIkan = provider.ikanList;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Monitoring Pertumbuhan'),
         backgroundColor: Colors.teal,
         foregroundColor: Colors.white,
       ),
-      body: loading
+      body: loading || provider.isLoadingIkan
           ? const Center(child: CircularProgressIndicator())
-          : daftarPertumbuhan.isEmpty
-              ? const Center(
-                  child: Text('Belum ada catatan pertumbuhan ikan.'),
+          : provider.ikanErrorMessage != null
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(provider.ikanErrorMessage!),
+                      ElevatedButton(
+                        onPressed: () {
+                          context.read<AppProvider>().loadIkan();
+                        },
+                        child: const Text('Coba Lagi'),
+                      ),
+                    ],
+                  ),
                 )
-              : ListView.builder(
-                  itemCount: daftarPertumbuhan.length,
-                  itemBuilder: (context, index) {
-                    final data = daftarPertumbuhan[index];
+              : daftarPertumbuhan.isEmpty
+                  ? const Center(
+                      child: Text(
+                        'Belum ada catatan pertumbuhan ikan.',
+                      ),
+                    )
+                  : ListView.builder(
+                      itemCount: daftarPertumbuhan.length,
+                      itemBuilder: (context, index) {
+                        final data = daftarPertumbuhan[index];
 
-                    return Card(
-                      margin: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      child: ListTile(
-                        leading: const CircleAvatar(
-                          child: Icon(Icons.trending_up),
-                        ),
-                        title: Text(namaIkan(data.ikanId)),
-                        subtitle: Text(
-                          'Berat: ${data.berat} gram\n'
-                          'Panjang: ${data.panjang} cm\n'
-                          'Tanggal: ${data.tanggal.day}/'
-                          '${data.tanggal.month}/'
-                          '${data.tanggal.year}',
-                        ),
-                        isThreeLine: true,
-                        trailing: IconButton(
-                          icon: const Icon(
-                            Icons.delete,
-                            color: Colors.red,
+                        return Card(
+                          margin: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
                           ),
-                          onPressed: () => hapusPertumbuhan(data.id!),
-                        ),
-                      ),
-                    );
-                  },
-                ),
+                          child: ListTile(
+                            leading: const CircleAvatar(
+                              child: Icon(Icons.trending_up),
+                            ),
+                            title: Text(
+                              namaIkan(data.ikanId, daftarIkan),
+                            ),
+                            subtitle: Text(
+                              'Berat: ${data.berat} gram\n'
+                              'Panjang: ${data.panjang} cm\n'
+                              'Tanggal: ${data.tanggal.day}/'
+                              '${data.tanggal.month}/'
+                              '${data.tanggal.year}',
+                            ),
+                            isThreeLine: true,
+                            trailing: IconButton(
+                              icon: const Icon(
+                                Icons.delete,
+                                color: Colors.red,
+                              ),
+                              onPressed: () =>
+                                  hapusPertumbuhan(data.id!),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
       floatingActionButton: FloatingActionButton(
         onPressed: tambahPertumbuhan,
         child: const Icon(Icons.add),
@@ -245,4 +318,3 @@ class _PertumbuhanScreenState extends State<PertumbuhanScreen> {
     );
   }
 }
-

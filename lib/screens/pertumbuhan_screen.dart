@@ -17,6 +17,11 @@ class _PertumbuhanScreenState extends State<PertumbuhanScreen> {
   List<PertumbuhanModel> daftarPertumbuhan = [];
 
   bool loading = true;
+  String? errorMessage;
+
+  final TextEditingController pencarianController =
+      TextEditingController();
+
   String kataKunci = '';
   int? filterIkanId;
 
@@ -28,11 +33,26 @@ class _PertumbuhanScreenState extends State<PertumbuhanScreen> {
       if (!mounted) return;
 
       await context.read<AppProvider>().loadIkan();
+
+      if (!mounted) return;
       await muatData();
     });
   }
 
+  @override
+  void dispose() {
+    pencarianController.dispose();
+    super.dispose();
+  }
+
   Future<void> muatData() async {
+    if (!mounted) return;
+
+    setState(() {
+      loading = true;
+      errorMessage = null;
+    });
+
     try {
       final hasil =
           await DatabaseHelper.instance.getAllPertumbuhan();
@@ -47,12 +67,9 @@ class _PertumbuhanScreenState extends State<PertumbuhanScreen> {
       if (!mounted) return;
 
       setState(() {
+        errorMessage = 'Gagal memuat data pertumbuhan: $e';
         loading = false;
       });
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal memuat pertumbuhan: $e')),
-      );
     }
   }
 
@@ -69,22 +86,27 @@ class _PertumbuhanScreenState extends State<PertumbuhanScreen> {
 
   List<PertumbuhanModel> get dataTerfilter {
     final provider = context.read<AppProvider>();
+
     final hasil = daftarPertumbuhan.where((data) {
-      final nama = namaIkan(data.ikanId, provider.ikanList)
-          .toLowerCase();
+      final nama = namaIkan(
+        data.ikanId,
+        provider.ikanList,
+      ).toLowerCase();
 
       final keterangan = data.keterangan.toLowerCase();
-      final cocokKataKunci =
-          nama.contains(kataKunci.toLowerCase()) ||
-          keterangan.contains(kataKunci.toLowerCase());
+      final kata = kataKunci.toLowerCase();
+
+      final cocokPencarian =
+          nama.contains(kata) || keterangan.contains(kata);
 
       final cocokIkan =
           filterIkanId == null || data.ikanId == filterIkanId;
 
-      return cocokKataKunci && cocokIkan;
+      return cocokPencarian && cocokIkan;
     }).toList();
 
     hasil.sort((a, b) => a.tanggal.compareTo(b.tanggal));
+
     return hasil;
   }
 
@@ -116,15 +138,18 @@ class _PertumbuhanScreenState extends State<PertumbuhanScreen> {
     final berat = TextEditingController(
       text: data?.berat.toString() ?? '',
     );
+
     final panjang = TextEditingController(
       text: data?.panjang.toString() ?? '',
     );
+
     final keterangan = TextEditingController(
       text: data?.keterangan ?? '',
     );
 
     int ikanId = data?.ikanId ?? daftarIkan.first['id'] as int;
     DateTime tanggal = data?.tanggal ?? DateTime.now();
+
     final formKey = GlobalKey<FormState>();
 
     await showDialog(
@@ -245,7 +270,7 @@ class _PertumbuhanScreenState extends State<PertumbuhanScreen> {
                         .updatePertumbuhan(hasil);
                   }
 
-                  if (!mounted) return;
+                  if (!dialogContext.mounted) return;
 
                   Navigator.pop(dialogContext);
                   await muatData();
@@ -292,65 +317,92 @@ class _PertumbuhanScreenState extends State<PertumbuhanScreen> {
       ),
     );
 
-    if (konfirmasi == true) {
+    if (konfirmasi != true) return;
+
+    try {
       await DatabaseHelper.instance.deletePertumbuhan(id);
       await muatData();
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal menghapus data: $e'),
+        ),
+      );
     }
   }
 
-  Widget grafikPertumbuhan(List<PertumbuhanModel> data) {
-    if (data.isEmpty) {
-      return const SizedBox.shrink();
-    }
+  Widget grafikPertumbuhan(
+    List<PertumbuhanModel> data,
+    String judul,
+    bool tampilkanBerat,
+  ) {
+    if (data.isEmpty) return const SizedBox.shrink();
 
     final grafikData = [...data]
       ..sort((a, b) => a.tanggal.compareTo(b.tanggal));
 
-    final nilaiBerat = grafikData.map((e) => e.berat).toList();
-    final beratMaksimum = nilaiBerat.reduce(
-      (a, b) => a > b ? a : b,
-    );
+    final nilai = grafikData
+        .map((e) => tampilkanBerat ? e.berat : e.panjang)
+        .toList();
 
-    final beratMinimum = nilaiBerat.reduce(
-      (a, b) => a < b ? a : b,
-    );
+    final minimum = nilai.reduce((a, b) => a < b ? a : b);
+    final maksimum = nilai.reduce((a, b) => a > b ? a : b);
+
+    final satuan = tampilkanBerat ? 'gram' : 'cm';
 
     return Card(
-      margin: const EdgeInsets.all(12),
+      margin: const EdgeInsets.symmetric(
+        horizontal: 12,
+        vertical: 5,
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Grafik Perkembangan Berat',
-              style: TextStyle(
-                fontSize: 16,
+            Text(
+              judul,
+              style: const TextStyle(
                 fontWeight: FontWeight.bold,
+                fontSize: 16,
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 5),
             Text(
-              'Berat tertinggi: ${beratMaksimum.toStringAsFixed(1)} gram',
+              'Terendah: ${minimum.toStringAsFixed(1)} $satuan',
             ),
             Text(
-              'Berat terendah: ${beratMinimum.toStringAsFixed(1)} gram',
+              'Tertinggi: ${maksimum.toStringAsFixed(1)} $satuan',
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             SizedBox(
-              height: 170,
+              height: 150,
               width: double.infinity,
               child: CustomPaint(
                 painter: GrafikPertumbuhanPainter(
-                  nilaiBerat: nilaiBerat,
+                  nilai: nilai,
+                  tanggal: grafikData.map((e) => e.tanggal).toList(),
                 ),
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
-              'Urutan pengukuran berdasarkan tanggal',
-              style: TextStyle(fontSize: 12),
-            ),
+            if (grafikData.length >= 2)
+              Text(
+                'Awal: ${grafikData.first.tanggal.day}/'
+                '${grafikData.first.tanggal.month}/'
+                '${grafikData.first.tanggal.year}  '
+                'Akhir: ${grafikData.last.tanggal.day}/'
+                '${grafikData.last.tanggal.month}/'
+                '${grafikData.last.tanggal.year}',
+                style: const TextStyle(fontSize: 11),
+              )
+            else
+              const Text(
+                'Diperlukan minimal dua pengukuran untuk melihat tren.',
+                style: TextStyle(fontSize: 11),
+              ),
           ],
         ),
       ),
@@ -363,6 +415,14 @@ class _PertumbuhanScreenState extends State<PertumbuhanScreen> {
     final daftarIkan = provider.ikanList;
     final hasilFilter = dataTerfilter;
 
+    final ikanTerpilih = filterIkanId == null
+        ? <PertumbuhanModel>[]
+        : hasilFilter
+            .where((data) => data.ikanId == filterIkanId)
+            .toList();
+
+    final bisaTampilkanGrafik = filterIkanId != null;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Monitoring Pertumbuhan'),
@@ -371,146 +431,197 @@ class _PertumbuhanScreenState extends State<PertumbuhanScreen> {
       ),
       body: loading || provider.isLoadingIkan
           ? const Center(child: CircularProgressIndicator())
-          : provider.ikanErrorMessage != null
+          : errorMessage != null
               ? Center(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(provider.ikanErrorMessage!),
+                      Text(errorMessage!),
                       ElevatedButton(
-                        onPressed: () async {
-                          await context.read<AppProvider>().loadIkan();
-                          await muatData();
-                        },
+                        onPressed: muatData,
                         child: const Text('Coba Lagi'),
                       ),
                     ],
                   ),
                 )
-              : Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
-                      child: TextField(
-                        decoration: InputDecoration(
-                          hintText: 'Cari nama ikan atau keterangan...',
-                          prefixIcon: const Icon(Icons.search),
-                          suffixIcon: kataKunci.isEmpty
-                              ? null
-                              : IconButton(
-                                  icon: const Icon(Icons.clear),
-                                  onPressed: () {
-                                    setState(() => kataKunci = '');
-                                  },
-                                ),
-                          border: const OutlineInputBorder(),
-                        ),
-                        onChanged: (value) {
-                          setState(() => kataKunci = value);
-                        },
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 4,
-                      ),
-                      child: DropdownButtonFormField<int?>(
-                        value: filterIkanId,
-                        decoration: const InputDecoration(
-                          labelText: 'Filter jenis ikan',
-                          border: OutlineInputBorder(),
-                        ),
-                        items: [
-                          const DropdownMenuItem<int?>(
-                            value: null,
-                            child: Text('Semua ikan'),
+              : provider.ikanErrorMessage != null
+                  ? Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(provider.ikanErrorMessage!),
+                          ElevatedButton(
+                            onPressed: () async {
+                              await context.read<AppProvider>().loadIkan();
+                            },
+                            child: const Text('Coba Lagi'),
                           ),
-                          ...daftarIkan.map((ikan) {
-                            return DropdownMenuItem<int?>(
-                              value: ikan['id'] as int,
-                              child: Text(
-                                ikan['nama_ikan'] as String,
-                              ),
-                            );
-                          }),
                         ],
-                        onChanged: (value) {
-                          setState(() => filterIkanId = value);
-                        },
                       ),
-                    ),
-                    Expanded(
-                      child: daftarPertumbuhan.isEmpty
-                          ? const Center(
-                              child: Text(
-                                'Belum ada catatan pertumbuhan ikan.',
+                    )
+                  : Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            12, 12, 12, 4,
+                          ),
+                          child: TextField(
+                            controller: pencarianController,
+                            decoration: InputDecoration(
+                              hintText:
+                                  'Cari nama ikan atau keterangan...',
+                              prefixIcon: const Icon(Icons.search),
+                              suffixIcon: kataKunci.isEmpty
+                                  ? null
+                                  : IconButton(
+                                      icon: const Icon(Icons.clear),
+                                      onPressed: () {
+                                        pencarianController.clear();
+                                        setState(() => kataKunci = '');
+                                      },
+                                    ),
+                              border: const OutlineInputBorder(),
+                            ),
+                            onChanged: (value) {
+                              setState(() => kataKunci = value.trim());
+                            },
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 4,
+                          ),
+                          child: DropdownButtonFormField<int?>(
+                            value: filterIkanId,
+                            decoration: const InputDecoration(
+                              labelText: 'Filter jenis ikan',
+                              border: OutlineInputBorder(),
+                            ),
+                            items: [
+                              const DropdownMenuItem<int?>(
+                                value: null,
+                                child: Text('Semua ikan'),
                               ),
-                            )
-                          : hasilFilter.isEmpty
+                              ...daftarIkan.map((ikan) {
+                                return DropdownMenuItem<int?>(
+                                  value: ikan['id'] as int,
+                                  child: Text(
+                                    ikan['nama_ikan'] as String,
+                                  ),
+                                );
+                              }),
+                            ],
+                            onChanged: (value) {
+                              setState(() => filterIkanId = value);
+                            },
+                          ),
+                        ),
+                        Expanded(
+                          child: daftarPertumbuhan.isEmpty
                               ? const Center(
                                   child: Text(
-                                    'Data pertumbuhan tidak ditemukan.',
+                                    'Belum ada catatan pertumbuhan ikan.',
                                   ),
                                 )
-                              : ListView(
-                                  children: [
-                                    grafikPertumbuhan(hasilFilter),
-                                    ...hasilFilter.reversed.map((data) {
-                                      return Card(
-                                        margin:
-                                            const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                          vertical: 6,
-                                        ),
-                                        child: ListTile(
-                                          leading: const CircleAvatar(
-                                            child: Icon(Icons.trending_up),
+                              : hasilFilter.isEmpty
+                                  ? const Center(
+                                      child: Text(
+                                        'Data pertumbuhan tidak ditemukan.',
+                                      ),
+                                    )
+                                  : ListView(
+                                      children: [
+                                        if (!bisaTampilkanGrafik)
+                                          const Padding(
+                                            padding: EdgeInsets.all(12),
+                                            child: Text(
+                                              'Pilih satu jenis ikan untuk '
+                                              'melihat grafik pertumbuhan '
+                                              'agar data tidak tercampur.',
+                                              textAlign: TextAlign.center,
+                                            ),
+                                          )
+                                        else ...[
+                                          grafikPertumbuhan(
+                                            ikanTerpilih,
+                                            'Grafik Perkembangan Berat',
+                                            true,
                                           ),
-                                          title: Text(
-                                            namaIkan(
-                                              data.ikanId,
-                                              daftarIkan,
+                                          grafikPertumbuhan(
+                                            ikanTerpilih,
+                                            'Grafik Perkembangan Panjang',
+                                            false,
+                                          ),
+                                        ],
+                                        Padding(
+                                          padding: const EdgeInsets.fromLTRB(
+                                            16, 12, 16, 4,
+                                          ),
+                                          child: Text(
+                                            'Riwayat Pengukuran '
+                                            '(${hasilFilter.length})',
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 16,
                                             ),
                                           ),
-                                          subtitle: Text(
-                                            'Berat: ${data.berat} gram\n'
-                                            'Panjang: ${data.panjang} cm\n'
-                                            'Tanggal: ${data.tanggal.day}/'
-                                            '${data.tanggal.month}/'
-                                            '${data.tanggal.year}\n'
-                                            '${data.keterangan}',
-                                          ),
-                                          isThreeLine: true,
-                                          trailing: PopupMenuButton<String>(
-                                            onSelected: (value) {
-                                              if (value == 'edit') {
-                                                bukaForm(data: data);
-                                              } else if (value == 'hapus') {
-                                                hapusPertumbuhan(data.id!);
-                                              }
-                                            },
-                                            itemBuilder: (context) => [
-                                              const PopupMenuItem(
-                                                value: 'edit',
-                                                child: Text('Edit'),
-                                              ),
-                                              const PopupMenuItem(
-                                                value: 'hapus',
-                                                child: Text('Hapus'),
-                                              ),
-                                            ],
-                                          ),
                                         ),
-                                      );
-                                    }),
-                                  ],
-                                ),
+                                        ...hasilFilter.reversed.map((data) {
+                                          return Card(
+                                            margin: const EdgeInsets.symmetric(
+                                              horizontal: 12,
+                                              vertical: 6,
+                                            ),
+                                            child: ListTile(
+                                              leading: const CircleAvatar(
+                                                child: Icon(Icons.trending_up),
+                                              ),
+                                              title: Text(
+                                                namaIkan(
+                                                  data.ikanId,
+                                                  daftarIkan,
+                                                ),
+                                              ),
+                                              subtitle: Text(
+                                                'Berat: ${data.berat} gram\n'
+                                                'Panjang: ${data.panjang} cm\n'
+                                                'Tanggal: ${data.tanggal.day}/'
+                                                '${data.tanggal.month}/'
+                                                '${data.tanggal.year}\n'
+                                                '${data.keterangan}',
+                                              ),
+                                              isThreeLine: true,
+                                              trailing:
+                                                  PopupMenuButton<String>(
+                                                onSelected: (value) {
+                                                  if (value == 'edit') {
+                                                    bukaForm(data: data);
+                                                  } else if (value == 'hapus') {
+                                                    hapusPertumbuhan(data.id!);
+                                                  }
+                                                },
+                                                itemBuilder: (context) => [
+                                                  const PopupMenuItem(
+                                                    value: 'edit',
+                                                    child: Text('Edit'),
+                                                  ),
+                                                  const PopupMenuItem(
+                                                    value: 'hapus',
+                                                    child: Text('Hapus'),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          );
+                                        }),
+                                      ],
+                                    ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
       floatingActionButton: FloatingActionButton(
-        onPressed: bukaForm,
+        onPressed: () => bukaForm(),
         child: const Icon(Icons.add),
       ),
     );
@@ -518,19 +629,29 @@ class _PertumbuhanScreenState extends State<PertumbuhanScreen> {
 }
 
 class GrafikPertumbuhanPainter extends CustomPainter {
-  final List<double> nilaiBerat;
+  final List<double> nilai;
+  final List<DateTime> tanggal;
 
   GrafikPertumbuhanPainter({
-    required this.nilaiBerat,
+    required this.nilai,
+    required this.tanggal,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (nilaiBerat.isEmpty) return;
+    if (nilai.isEmpty) return;
+
+    const kiri = 12.0;
+    const kanan = 12.0;
+    const atas = 12.0;
+    const bawah = 12.0;
+
+    final lebar = size.width - kiri - kanan;
+    final tinggi = size.height - atas - bawah;
 
     final garis = Paint()
       ..color = Colors.teal
-      ..strokeWidth = 3
+      ..strokeWidth = 2.5
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
 
@@ -538,53 +659,35 @@ class GrafikPertumbuhanPainter extends CustomPainter {
       ..color = Colors.teal
       ..style = PaintingStyle.fill;
 
-    final sumbu = Paint()
-      ..color = Colors.grey.shade400
+    final grid = Paint()
+      ..color = Colors.grey.withValues(alpha: 0.3)
       ..strokeWidth = 1;
 
-    const kiri = 8.0;
-    const kanan = 8.0;
-    const atas = 12.0;
-    const bawah = 16.0;
+    for (int i = 0; i < 4; i++) {
+      final y = atas + (tinggi / 3) * i;
+      canvas.drawLine(
+        Offset(kiri, y),
+        Offset(size.width - kanan, y),
+        grid,
+      );
+    }
 
-    final lebar = size.width - kiri - kanan;
-    final tinggi = size.height - atas - bawah;
-
-    canvas.drawLine(
-      Offset(kiri, atas),
-      Offset(kiri, size.height - bawah),
-      sumbu,
-    );
-
-    canvas.drawLine(
-      Offset(kiri, size.height - bawah),
-      Offset(size.width - kanan, size.height - bawah),
-      sumbu,
-    );
-
-    final minimum = nilaiBerat.reduce(
-      (a, b) => a < b ? a : b,
-    );
-
-    final maksimum = nilaiBerat.reduce(
-      (a, b) => a > b ? a : b,
-    );
-
+    final minimum = nilai.reduce((a, b) => a < b ? a : b);
+    final maksimum = nilai.reduce((a, b) => a > b ? a : b);
     final rentang = maksimum - minimum;
 
     final posisi = <Offset>[];
 
-    for (int i = 0; i < nilaiBerat.length; i++) {
-      final x = nilaiBerat.length == 1
+    for (int i = 0; i < nilai.length; i++) {
+      final x = nilai.length == 1
           ? kiri + lebar / 2
-          : kiri + (i / (nilaiBerat.length - 1)) * lebar;
+          : kiri + (i / (nilai.length - 1)) * lebar;
 
       final normalisasi = rentang == 0
           ? 0.5
-          : (nilaiBerat[i] - minimum) / rentang;
+          : (nilai[i] - minimum) / rentang;
 
-      final y = atas + tinggi - (normalisasi * tinggi);
-
+      final y = atas + tinggi - normalisasi * tinggi;
       posisi.add(Offset(x, y));
     }
 
@@ -600,14 +703,37 @@ class GrafikPertumbuhanPainter extends CustomPainter {
 
     canvas.drawPath(path, garis);
 
-    for (final offset in posisi) {
-      canvas.drawCircle(offset, 4, titik);
+    for (int i = 0; i < posisi.length; i++) {
+      canvas.drawCircle(posisi[i], 4, titik);
+
+      if (nilai.length <= 6) {
+        final teks = TextPainter(
+          text: TextSpan(
+            text: '${tanggal[i].day}/${tanggal[i].month}',
+            style: const TextStyle(
+              color: Colors.grey,
+              fontSize: 9,
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+
+        final posisiTeks = Offset(
+          posisi[i].dx - teks.width / 2,
+          size.height - teks.height,
+        );
+
+        teks.paint(canvas, posisiTeks);
+      }
     }
   }
 
   @override
-  bool shouldRepaint(covariant GrafikPertumbuhanPainter oldDelegate) {
-    return oldDelegate.nilaiBerat != nilaiBerat;
+  bool shouldRepaint(
+    covariant GrafikPertumbuhanPainter oldDelegate,
+  ) {
+    return oldDelegate.nilai != nilai ||
+        oldDelegate.tanggal != tanggal;
   }
 }
 

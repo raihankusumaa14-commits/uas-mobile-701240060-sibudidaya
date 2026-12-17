@@ -5,6 +5,8 @@ import '../models/kolam_model.dart';
 import '../models/ikan_model.dart';
 import '../models/pakan_model.dart';
 import '../models/pertumbuhan_model.dart';
+import '../models/kualitas_air_model.dart';
+
 
 class DatabaseHelper {
   DatabaseHelper._internal();

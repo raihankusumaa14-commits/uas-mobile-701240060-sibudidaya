@@ -14,10 +14,6 @@ class IkanScreen extends StatefulWidget {
 }
 
 class _IkanScreenState extends State<IkanScreen> {
-  List<IkanModel> daftarIkan = [];
-  bool loading = true;
-  String? errorMessage;
-
   final TextEditingController pencarianController =
       TextEditingController();
 
@@ -32,11 +28,13 @@ class _IkanScreenState extends State<IkanScreen> {
     Future.microtask(() async {
       if (!mounted) return;
 
-      await context.read<AppProvider>().loadKolam();
-      await context.read<AppProvider>().loadIkan();
+      final provider = context.read<AppProvider>();
+
+      await provider.loadKolam();
 
       if (!mounted) return;
-      await muatIkan();
+
+      await provider.loadIkan();
     });
   }
 
@@ -46,36 +44,10 @@ class _IkanScreenState extends State<IkanScreen> {
     super.dispose();
   }
 
-  Future<void> muatIkan() async {
-    if (!mounted) return;
-
-    setState(() {
-      loading = true;
-      errorMessage = null;
-    });
-
-    try {
-      final hasil = await DatabaseHelper.instance.getAllIkan();
-
-      if (!mounted) return;
-
-      setState(() {
-        daftarIkan = hasil;
-        loading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-
-      setState(() {
-        errorMessage = 'Gagal memuat data ikan: $e';
-        loading = false;
-      });
-    }
-  }
-
   List<IkanModel> getDataTerfilter(AppProvider provider) {
-    final hasil = daftarIkan.where((ikan) {
+    final hasil = provider.ikanList.where((ikan) {
       final namaIkan = ikan.namaIkan.toLowerCase();
+
       final hasilKolam = provider.kolamList
           .where((k) => k.id == ikan.kolamId);
 
@@ -131,9 +103,11 @@ class _IkanScreenState extends State<IkanScreen> {
     final nama = TextEditingController(
       text: ikan?.namaIkan ?? '',
     );
+
     final jumlah = TextEditingController(
       text: ikan?.jumlah.toString() ?? '',
     );
+
     final keterangan = TextEditingController(
       text: ikan?.keterangan ?? '',
     );
@@ -147,7 +121,9 @@ class _IkanScreenState extends State<IkanScreen> {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-          title: Text(edit ? 'Edit Data Ikan' : 'Tambah Data Ikan'),
+          title: Text(
+            edit ? 'Edit Data Ikan' : 'Tambah Data Ikan',
+          ),
           content: Form(
             key: formKey,
             child: SingleChildScrollView(
@@ -263,7 +239,6 @@ class _IkanScreenState extends State<IkanScreen> {
                   if (!dialogContext.mounted) return;
 
                   Navigator.pop(dialogContext);
-                  await muatIkan();
                 } catch (e) {
                   if (!dialogContext.mounted) return;
 
@@ -274,7 +249,9 @@ class _IkanScreenState extends State<IkanScreen> {
                   );
                 }
               },
-              child: Text(edit ? 'Simpan Perubahan' : 'Simpan'),
+              child: Text(
+                edit ? 'Simpan Perubahan' : 'Simpan',
+              ),
             ),
           ],
         ),
@@ -297,11 +274,13 @@ class _IkanScreenState extends State<IkanScreen> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
+            onPressed: () =>
+                Navigator.pop(dialogContext, false),
             child: const Text('Batal'),
           ),
           ElevatedButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
+            onPressed: () =>
+                Navigator.pop(dialogContext, true),
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.red,
               foregroundColor: Colors.white,
@@ -320,12 +299,13 @@ class _IkanScreenState extends State<IkanScreen> {
       if (!mounted) return;
 
       await context.read<AppProvider>().refreshIkan();
-      await muatIkan();
     } catch (e) {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal menghapus ikan: $e')),
+        SnackBar(
+          content: Text('Gagal menghapus ikan: $e'),
+        ),
       );
     }
   }
@@ -343,29 +323,42 @@ class _IkanScreenState extends State<IkanScreen> {
     final provider = context.watch<AppProvider>();
     final ikanTerfilter = getDataTerfilter(provider);
 
+    final adaError =
+        provider.errorMessage != null ||
+        provider.ikanErrorMessage != null;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Data Ikan'),
         backgroundColor: Colors.teal,
         foregroundColor: Colors.white,
       ),
-      body: loading || provider.isLoading || provider.isLoadingIkan
-          ? const Center(child: CircularProgressIndicator())
-          : errorMessage != null
+      body: provider.isLoading || provider.isLoadingIkan
+          ? const Center(
+              child: CircularProgressIndicator(),
+            )
+          : adaError
               ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(errorMessage!),
-                      ElevatedButton(
-                        onPressed: () async {
-                          await provider.loadKolam();
-                          await provider.loadIkan();
-                          await muatIkan();
-                        },
-                        child: const Text('Coba Lagi'),
-                      ),
-                    ],
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          provider.errorMessage ??
+                              provider.ikanErrorMessage!,
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 12),
+                        ElevatedButton(
+                          onPressed: () async {
+                            await provider.loadKolam();
+                            await provider.loadIkan();
+                          },
+                          child: const Text('Coba Lagi'),
+                        ),
+                      ],
+                    ),
                   ),
                 )
               : Column(
@@ -461,7 +454,7 @@ class _IkanScreenState extends State<IkanScreen> {
                     ),
                     const SizedBox(height: 8),
                     Expanded(
-                      child: daftarIkan.isEmpty
+                      child: provider.ikanList.isEmpty
                           ? const Center(
                               child: Text('Belum ada data ikan.'),
                             )

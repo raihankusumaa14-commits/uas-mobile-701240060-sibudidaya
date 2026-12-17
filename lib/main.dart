@@ -314,7 +314,7 @@ class _DashboardPageState extends State<DashboardPage> {
                       Icons.water,
                     ),
                     kartuStatistik(
-                      'Jenis Data Ikan',
+                      'Data Penebaran Ikan',
                       data['ikan']!,
                       Icons.set_meal,
                     ),

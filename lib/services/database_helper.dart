@@ -82,6 +82,18 @@ class DatabaseHelper {
               ON DELETE CASCADE
           )
         ''');
+                await db.execute('''
+          CREATE TABLE kualitas_air (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            kolam_id INTEGER NOT NULL,
+            suhu REAL NOT NULL,
+            ph REAL NOT NULL,
+            tanggal TEXT NOT NULL,
+            keterangan TEXT,
+            FOREIGN KEY (kolam_id) REFERENCES kolam(id)
+              ON DELETE CASCADE
+          )
+        ''');
       },
     );
   }

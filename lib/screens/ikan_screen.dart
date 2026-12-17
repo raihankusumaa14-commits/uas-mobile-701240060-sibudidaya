@@ -1,7 +1,9 @@
+
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
 import '../models/ikan_model.dart';
 import '../services/database_helper.dart';
-import 'package:provider/provider.dart';
 import '../providers/app_provider.dart';
 
 class IkanScreen extends StatefulWidget {
@@ -13,33 +15,49 @@ class IkanScreen extends StatefulWidget {
 
 class _IkanScreenState extends State<IkanScreen> {
   List<IkanModel> daftarIkan = [];
-  List<Map<String, dynamic>> daftarKolam = [];
   bool loading = true;
+  String? errorMessage;
 
   @override
   void initState() {
     super.initState();
-    muatData();
+    muatIkan();
   }
 
-  Future<void> muatData() async {
-    final db = await DatabaseHelper.instance.database;
-    final ikan = await DatabaseHelper.instance.getAllIkan();
-    final kolam = await db.query('kolam');
-
-    if (!mounted) return;
-
+  Future<void> muatIkan() async {
     setState(() {
-      daftarIkan = ikan;
-      daftarKolam = kolam;
-      loading = false;
+      loading = true;
+      errorMessage = null;
     });
+
+    try {
+      final ikan = await DatabaseHelper.instance.getAllIkan();
+
+      if (!mounted) return;
+
+      setState(() {
+        daftarIkan = ikan;
+        loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        errorMessage = 'Gagal memuat data ikan: $e';
+        loading = false;
+      });
+    }
   }
 
   Future<void> tambahIkan() async {
+    final provider = context.read<AppProvider>();
+    final daftarKolam = provider.kolamList;
+
     if (daftarKolam.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Tambahkan kolam terlebih dahulu')),
+        const SnackBar(
+          content: Text('Tambahkan kolam terlebih dahulu'),
+        ),
       );
       return;
     }
@@ -47,7 +65,8 @@ class _IkanScreenState extends State<IkanScreen> {
     final nama = TextEditingController();
     final jumlah = TextEditingController();
     final keterangan = TextEditingController();
-    int kolamId = daftarKolam.first['id'] as int;
+
+    int kolamId = daftarKolam.first.id!;
     DateTime tanggal = DateTime.now();
     final formKey = GlobalKey<FormState>();
 
@@ -68,9 +87,10 @@ class _IkanScreenState extends State<IkanScreen> {
                       labelText: 'Jenis ikan',
                       hintText: 'Contoh: Lele, Nila, Patin',
                     ),
-                    validator: (v) => v == null || v.trim().isEmpty
-                        ? 'Jenis ikan wajib diisi'
-                        : null,
+                    validator: (v) =>
+                        v == null || v.trim().isEmpty
+                            ? 'Jenis ikan wajib diisi'
+                            : null,
                   ),
                   TextFormField(
                     controller: jumlah,
@@ -88,11 +108,13 @@ class _IkanScreenState extends State<IkanScreen> {
                   ),
                   DropdownButtonFormField<int>(
                     value: kolamId,
-                    decoration: const InputDecoration(labelText: 'Pilih kolam'),
+                    decoration: const InputDecoration(
+                      labelText: 'Pilih kolam',
+                    ),
                     items: daftarKolam.map((kolam) {
                       return DropdownMenuItem<int>(
-                        value: kolam['id'] as int,
-                        child: Text(kolam['nama'] as String),
+                        value: kolam.id,
+                        child: Text(kolam.nama),
                       );
                     }).toList(),
                     onChanged: (value) {
@@ -115,6 +137,7 @@ class _IkanScreenState extends State<IkanScreen> {
                         firstDate: DateTime(2000),
                         lastDate: DateTime.now(),
                       );
+
                       if (picked != null) {
                         setDialogState(() => tanggal = picked);
                       }
@@ -152,7 +175,8 @@ class _IkanScreenState extends State<IkanScreen> {
                 if (dialogContext.mounted) {
                   Navigator.pop(dialogContext);
                 }
-                await muatData();
+
+                await muatIkan();
               },
               child: const Text('Simpan'),
             ),
@@ -167,17 +191,42 @@ class _IkanScreenState extends State<IkanScreen> {
   }
 
   Future<void> hapusIkan(int id) async {
+    final konfirmasi = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Hapus Data Ikan?'),
+        content: const Text(
+          'Data ikan yang dihapus tidak dapat dikembalikan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+
+    if (konfirmasi != true) return;
+
     await DatabaseHelper.instance.deleteIkan(id);
-    await muatData();
+    await muatIkan();
   }
 
-  String namaKolam(int id) {
-    final hasil = daftarKolam.where((k) => k['id'] == id);
-    return hasil.isEmpty ? 'Kolam tidak ditemukan' : hasil.first['nama'];
+  String namaKolam(int id, AppProvider provider) {
+    final hasil = provider.kolamList.where((k) => k.id == id);
+
+    return hasil.isEmpty ? 'Kolam tidak ditemukan' : hasil.first.nama;
   }
 
   @override
   Widget build(BuildContext context) {
+    final provider = context.watch<AppProvider>();
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Data Ikan'),
@@ -186,42 +235,58 @@ class _IkanScreenState extends State<IkanScreen> {
       ),
       body: loading
           ? const Center(child: CircularProgressIndicator())
-          : daftarIkan.isEmpty
-              ? const Center(child: Text('Belum ada data ikan.'))
-              : ListView.builder(
-                  itemCount: daftarIkan.length,
-                  itemBuilder: (context, index) {
-                    final ikan = daftarIkan[index];
+          : errorMessage != null
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(errorMessage!),
+                      ElevatedButton(
+                        onPressed: muatIkan,
+                        child: const Text('Coba Lagi'),
+                      ),
+                    ],
+                  ),
+                )
+              : daftarIkan.isEmpty
+                  ? const Center(
+                      child: Text('Belum ada data ikan.'),
+                    )
+                  : ListView.builder(
+                      itemCount: daftarIkan.length,
+                      itemBuilder: (context, index) {
+                        final ikan = daftarIkan[index];
 
-                    return Card(
-                      margin: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      child: ListTile(
-                        leading: const CircleAvatar(
-                          child: Icon(Icons.set_meal),
-                        ),
-                        title: Text(ikan.namaIkan),
-                        subtitle: Text(
-                          '${ikan.jumlah} ekor\n'
-                          'Kolam: ${namaKolam(ikan.kolamId)}\n'
-                          'Tanggal tebar: ${ikan.tanggalTebar.day}/'
-                          '${ikan.tanggalTebar.month}/'
-                          '${ikan.tanggalTebar.year}',
-                        ),
-                        isThreeLine: true,
-                        trailing: IconButton(
-                          icon: const Icon(
-                            Icons.delete,
-                            color: Colors.red,
+                        return Card(
+                          margin: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
                           ),
-                          onPressed: () => hapusIkan(ikan.id!),
-                        ),
-                      ),
-                    );
-                  },
-                ),
+                          child: ListTile(
+                            leading: const CircleAvatar(
+                              child: Icon(Icons.set_meal),
+                            ),
+                            title: Text(ikan.namaIkan),
+                            subtitle: Text(
+                              '${ikan.jumlah} ekor\n'
+                              'Kolam: ${namaKolam(ikan.kolamId, provider)}\n'
+                              'Tanggal tebar: '
+                              '${ikan.tanggalTebar.day}/'
+                              '${ikan.tanggalTebar.month}/'
+                              '${ikan.tanggalTebar.year}',
+                            ),
+                            isThreeLine: true,
+                            trailing: IconButton(
+                              icon: const Icon(
+                                Icons.delete,
+                                color: Colors.red,
+                              ),
+                              onPressed: () => hapusIkan(ikan.id!),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
       floatingActionButton: FloatingActionButton(
         onPressed: tambahIkan,
         child: const Icon(Icons.add),

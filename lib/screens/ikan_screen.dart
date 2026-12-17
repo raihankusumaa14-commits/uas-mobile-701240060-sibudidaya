@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../models/ikan_model.dart';
 import '../services/database_helper.dart';
+import 'package:provider/provider.dart';
+import '../providers/app_provider.dart';
 
 class IkanScreen extends StatefulWidget {
   const IkanScreen({super.key});

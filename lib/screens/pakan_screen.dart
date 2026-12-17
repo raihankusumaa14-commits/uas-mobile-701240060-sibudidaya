@@ -17,10 +17,22 @@ class _PakanScreenState extends State<PakanScreen> {
   bool loading = true;
   String? errorMessage;
 
+  final TextEditingController pencarianController =
+      TextEditingController();
+
+  String kataKunci = '';
+  String filterSatuan = 'Semua';
+
   @override
   void initState() {
     super.initState();
     muatPakan();
+  }
+
+  @override
+  void dispose() {
+    pencarianController.dispose();
+    super.dispose();
   }
 
   Future<void> muatPakan() async {
@@ -48,7 +60,7 @@ class _PakanScreenState extends State<PakanScreen> {
     }
   }
 
-  Future<void> tambahPakan() async {
+  Future<void> tambahPakan({PakanModel? data}) async {
     final provider = context.read<AppProvider>();
     final daftarKolam = provider.kolamList;
 
@@ -61,20 +73,30 @@ class _PakanScreenState extends State<PakanScreen> {
       return;
     }
 
-    final jenis = TextEditingController();
-    final jumlah = TextEditingController();
-    final keterangan = TextEditingController();
+    final jenis = TextEditingController(
+      text: data?.jenisPakan ?? '',
+    );
+    final jumlah = TextEditingController(
+      text: data?.jumlah.toString() ?? '',
+    );
+    final keterangan = TextEditingController(
+      text: data?.keterangan ?? '',
+    );
 
-    int kolamId = daftarKolam.first.id!;
-    String satuan = 'gram';
-    DateTime tanggal = DateTime.now();
+    int kolamId = data?.kolamId ?? daftarKolam.first.id!;
+    String satuan = data?.satuan ?? 'gram';
+    DateTime tanggal = data?.tanggal ?? DateTime.now();
     final formKey = GlobalKey<FormState>();
 
     await showDialog(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Tambah Pemberian Pakan'),
+          title: Text(
+            data == null
+                ? 'Tambah Pemberian Pakan'
+                : 'Edit Pemberian Pakan',
+          ),
           content: Form(
             key: formKey,
             child: SingleChildScrollView(
@@ -106,7 +128,9 @@ class _PakanScreenState extends State<PakanScreen> {
                         (v ?? '').replaceAll(',', '.'),
                       );
 
-                      if (n == null || n <= 0) {
+                      if (n == null ||
+                          !n.isFinite ||
+                          n <= 0) {
                         return 'Masukkan jumlah yang benar';
                       }
 
@@ -190,24 +214,38 @@ class _PakanScreenState extends State<PakanScreen> {
               onPressed: () async {
                 if (!formKey.currentState!.validate()) return;
 
-                await DatabaseHelper.instance.insertPakan(
-                  PakanModel(
-                    kolamId: kolamId,
-                    jenisPakan: jenis.text.trim(),
-                    jumlah: double.parse(
-                      jumlah.text.replaceAll(',', '.'),
-                    ),
-                    satuan: satuan,
-                    tanggal: tanggal,
-                    keterangan: keterangan.text.trim(),
+                final pakan = PakanModel(
+                  id: data?.id,
+                  kolamId: kolamId,
+                  jenisPakan: jenis.text.trim(),
+                  jumlah: double.parse(
+                    jumlah.text.replaceAll(',', '.'),
                   ),
+                  satuan: satuan,
+                  tanggal: tanggal,
+                  keterangan: keterangan.text.trim(),
                 );
 
-                if (dialogContext.mounted) {
-                  Navigator.pop(dialogContext);
-                }
+                try {
+                  if (data == null) {
+                    await DatabaseHelper.instance.insertPakan(pakan);
+                  } else {
+                    await DatabaseHelper.instance.updatePakan(pakan);
+                  }
 
-                await muatPakan();
+                  if (!dialogContext.mounted) return;
+
+                  Navigator.pop(dialogContext);
+                  await muatPakan();
+                } catch (e) {
+                  if (!dialogContext.mounted) return;
+
+                  ScaffoldMessenger.of(dialogContext).showSnackBar(
+                    SnackBar(
+                      content: Text('Gagal menyimpan data: $e'),
+                    ),
+                  );
+                }
               },
               child: const Text('Simpan'),
             ),
@@ -251,12 +289,29 @@ class _PakanScreenState extends State<PakanScreen> {
   String namaKolam(int id, AppProvider provider) {
     final hasil = provider.kolamList.where((k) => k.id == id);
 
-    return hasil.isEmpty ? 'Kolam tidak ditemukan' : hasil.first.nama;
+    return hasil.isEmpty
+        ? 'Kolam tidak ditemukan'
+        : hasil.first.nama;
   }
 
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<AppProvider>();
+
+    final pakanTerfilter = daftarPakan.where((pakan) {
+      final jenis = pakan.jenisPakan.toLowerCase();
+      final kolam =
+          namaKolam(pakan.kolamId, provider).toLowerCase();
+
+      final cocokPencarian =
+          jenis.contains(kataKunci.toLowerCase()) ||
+          kolam.contains(kataKunci.toLowerCase());
+
+      final cocokSatuan = filterSatuan == 'Semua' ||
+          pakan.satuan == filterSatuan;
+
+      return cocokPencarian && cocokSatuan;
+    }).toList();
 
     return Scaffold(
       appBar: AppBar(
@@ -279,48 +334,148 @@ class _PakanScreenState extends State<PakanScreen> {
                     ],
                   ),
                 )
-              : daftarPakan.isEmpty
-                  ? const Center(
-                      child: Text('Belum ada catatan pakan.'),
-                    )
-                  : ListView.builder(
-                      itemCount: daftarPakan.length,
-                      itemBuilder: (context, index) {
-                        final pakan = daftarPakan[index];
-
-                        return Card(
-                          margin: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
+              : Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        12, 12, 12, 4,
+                      ),
+                      child: TextField(
+                        controller: pencarianController,
+                        onChanged: (value) {
+                          setState(() {
+                            kataKunci = value.trim();
+                          });
+                        },
+                        decoration: InputDecoration(
+                          hintText: 'Cari jenis pakan atau kolam...',
+                          prefixIcon: const Icon(Icons.search),
+                          suffixIcon: kataKunci.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(Icons.clear),
+                                  onPressed: () {
+                                    pencarianController.clear();
+                                    setState(() {
+                                      kataKunci = '';
+                                    });
+                                  },
+                                )
+                              : null,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
                           ),
-                          child: ListTile(
-                            leading: const CircleAvatar(
-                              child: Icon(Icons.restaurant),
-                            ),
-                            title: Text(pakan.jenisPakan),
-                            subtitle: Text(
-                              '${pakan.jumlah} ${pakan.satuan}\n'
-                              'Kolam: ${namaKolam(pakan.kolamId, provider)}\n'
-                              'Tanggal: ${pakan.tanggal.day}/'
-                              '${pakan.tanggal.month}/'
-                              '${pakan.tanggal.year}',
-                            ),
-                            isThreeLine: true,
-                            trailing: IconButton(
-                              icon: const Icon(
-                                Icons.delete,
-                                color: Colors.red,
-                              ),
-                              onPressed: () => hapusPakan(pakan.id!),
-                            ),
-                          ),
-                        );
-                      },
+                        ),
+                      ),
                     ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      child: Row(
+                        children: [
+                          const Text('Filter satuan:'),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: DropdownButton<String>(
+                              value: filterSatuan,
+                              isExpanded: true,
+                              items: const [
+                                DropdownMenuItem(
+                                  value: 'Semua',
+                                  child: Text('Semua'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'gram',
+                                  child: Text('Gram'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'kg',
+                                  child: Text('Kilogram'),
+                                ),
+                              ],
+                              onChanged: (value) {
+                                if (value != null) {
+                                  setState(() {
+                                    filterSatuan = value;
+                                  });
+                                }
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: daftarPakan.isEmpty
+                          ? const Center(
+                              child: Text(
+                                'Belum ada catatan pakan.',
+                              ),
+                            )
+                          : pakanTerfilter.isEmpty
+                              ? const Center(
+                                  child: Text(
+                                    'Data pakan tidak ditemukan.',
+                                  ),
+                                )
+                              : ListView.builder(
+                                  itemCount: pakanTerfilter.length,
+                                  itemBuilder: (context, index) {
+                                    final pakan =
+                                        pakanTerfilter[index];
+
+                                    return Card(
+                                      margin:
+                                          const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 6,
+                                      ),
+                                      child: ListTile(
+                                        leading: const CircleAvatar(
+                                          child: Icon(Icons.restaurant),
+                                        ),
+                                        title: Text(pakan.jenisPakan),
+                                        subtitle: Text(
+                                          '${pakan.jumlah} ${pakan.satuan}\n'
+                                          'Kolam: ${namaKolam(pakan.kolamId, provider)}\n'
+                                          'Tanggal: ${pakan.tanggal.day}/'
+                                          '${pakan.tanggal.month}/'
+                                          '${pakan.tanggal.year}',
+                                        ),
+                                        isThreeLine: true,
+                                        trailing:
+                                            PopupMenuButton<String>(
+                                          onSelected: (value) {
+                                            if (value == 'edit') {
+                                              tambahPakan(data: pakan);
+                                            } else if (value == 'hapus') {
+                                              hapusPakan(pakan.id!);
+                                            }
+                                          },
+                                          itemBuilder: (context) => [
+                                            const PopupMenuItem(
+                                              value: 'edit',
+                                              child: Text('Edit'),
+                                            ),
+                                            const PopupMenuItem(
+                                              value: 'hapus',
+                                              child: Text('Hapus'),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                    ),
+                  ],
+                ),
       floatingActionButton: FloatingActionButton(
-        onPressed: tambahPakan,
+        onPressed: () => tambahPakan(),
         child: const Icon(Icons.add),
       ),
     );
   }
 }
+

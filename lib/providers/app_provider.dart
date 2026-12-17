@@ -2,13 +2,14 @@
 import 'package:flutter/foundation.dart';
 
 import '../models/kolam_model.dart';
+import '../models/ikan_model.dart';
 import '../services/database_helper.dart';
 
 class AppProvider extends ChangeNotifier {
   int _currentIndex = 0;
 
   List<KolamModel> _kolamList = [];
-  List<Map<String, dynamic>> _ikanList = [];
+  List<IkanModel> _ikanList = [];
 
   bool _isLoading = false;
   bool _isLoadingIkan = false;
@@ -17,8 +18,8 @@ class AppProvider extends ChangeNotifier {
   String? _ikanErrorMessage;
 
   int get currentIndex => _currentIndex;
-  List<KolamModel> get kolamList => _kolamList;
-  List<Map<String, dynamic>> get ikanList => _ikanList;
+  List<KolamModel> get kolamList => List.unmodifiable(_kolamList);
+  List<IkanModel> get ikanList => List.unmodifiable(_ikanList);
 
   bool get isLoading => _isLoading;
   bool get isLoadingIkan => _isLoadingIkan;
@@ -27,6 +28,8 @@ class AppProvider extends ChangeNotifier {
   String? get ikanErrorMessage => _ikanErrorMessage;
 
   void changePage(int index) {
+    if (index < 0 || index > 5) return;
+
     _currentIndex = index;
     notifyListeners();
   }
@@ -56,8 +59,7 @@ class AppProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final db = await DatabaseHelper.instance.database;
-      _ikanList = await db.query('ikan');
+      _ikanList = await DatabaseHelper.instance.getAllIkan();
     } catch (e) {
       _ikanErrorMessage = 'Gagal memuat data ikan: $e';
     } finally {
@@ -67,6 +69,11 @@ class AppProvider extends ChangeNotifier {
   }
 
   Future<void> refreshIkan() async {
+    await loadIkan();
+  }
+
+  Future<void> refreshSemuaData() async {
+    await loadKolam();
     await loadIkan();
   }
 }

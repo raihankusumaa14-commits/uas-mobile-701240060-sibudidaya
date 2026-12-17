@@ -27,6 +27,7 @@ class _PakanScreenState extends State<PakanScreen> {
 
   List<int> _idKolamTerakhir = [];
   bool _sedangMemuatPakan = false;
+  bool _perluMuatUlang = false;
 
   @override
   void initState() {
@@ -88,35 +89,46 @@ class _PakanScreenState extends State<PakanScreen> {
   }
 
   Future<void> muatPakan() async {
-    if (!mounted || _sedangMemuatPakan) return;
+    if (!mounted) return;
+
+    if (_sedangMemuatPakan) {
+      _perluMuatUlang = true;
+      return;
+    }
 
     _sedangMemuatPakan = true;
 
-    setState(() {
-      loading = true;
-      errorMessage = null;
-    });
+    do {
+      _perluMuatUlang = false;
 
-    try {
-      final hasil =
-          await DatabaseHelper.instance.getAllPakan();
+      if (mounted) {
+        setState(() {
+          loading = true;
+          errorMessage = null;
+        });
+      }
 
-      if (!mounted) return;
+      try {
+        final hasil =
+            await DatabaseHelper.instance.getAllPakan();
 
-      setState(() {
-        daftarPakan = hasil;
-        loading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
+        if (!mounted) return;
 
-      setState(() {
-        errorMessage = 'Gagal memuat data pakan: $e';
-        loading = false;
-      });
-    } finally {
-      _sedangMemuatPakan = false;
-    }
+        setState(() {
+          daftarPakan = hasil;
+          loading = false;
+        });
+      } catch (e) {
+        if (!mounted) return;
+
+        setState(() {
+          errorMessage = 'Gagal memuat data pakan: $e';
+          loading = false;
+        });
+      }
+    } while (mounted && _perluMuatUlang);
+
+    _sedangMemuatPakan = false;
   }
 
   Future<void> tambahPakan({PakanModel? data}) async {
@@ -149,12 +161,13 @@ class _PakanScreenState extends State<PakanScreen> {
     DateTime tanggal = data?.tanggal ?? DateTime.now();
 
     final formKey = GlobalKey<FormState>();
+    var isSaving = false;
 
     try {
       await showDialog(
         context: context,
         builder: (dialogContext) => StatefulBuilder(
-          builder: (context, setDialogState) => AlertDialog(
+          builder: (contextDialog, setDialogState) => AlertDialog(
             title: Text(
               data == null
                   ? 'Tambah Pemberian Pakan'
@@ -191,7 +204,7 @@ class _PakanScreenState extends State<PakanScreen> {
                       ),
                       validator: (value) {
                         final angka = double.tryParse(
-                          (value ?? '').replaceAll(',', '.'),
+                          (value ?? '').trim().replaceAll(',', '.'),
                         );
 
                         if (angka == null ||
@@ -218,11 +231,13 @@ class _PakanScreenState extends State<PakanScreen> {
                           child: Text('Kilogram'),
                         ),
                       ],
-                      onChanged: (value) {
-                        if (value != null) {
-                          setDialogState(() => satuan = value);
-                        }
-                      },
+                      onChanged: isSaving
+                          ? null
+                          : (value) {
+                              if (value != null) {
+                                setDialogState(() => satuan = value);
+                              }
+                            },
                     ),
                     DropdownButtonFormField<int>(
                       initialValue: kolamId,
@@ -235,11 +250,13 @@ class _PakanScreenState extends State<PakanScreen> {
                           child: Text(kolam.nama),
                         );
                       }).toList(),
-                      onChanged: (value) {
-                        if (value != null) {
-                          setDialogState(() => kolamId = value);
-                        }
-                      },
+                      onChanged: isSaving
+                          ? null
+                          : (value) {
+                              if (value != null) {
+                                setDialogState(() => kolamId = value);
+                              }
+                            },
                     ),
                     ListTile(
                       contentPadding: EdgeInsets.zero,
@@ -248,18 +265,20 @@ class _PakanScreenState extends State<PakanScreen> {
                         '${tanggal.day}/${tanggal.month}/${tanggal.year}',
                       ),
                       trailing: const Icon(Icons.calendar_month),
-                      onTap: () async {
-                        final picked = await showDatePicker(
-                          context: dialogContext,
-                          initialDate: tanggal,
-                          firstDate: DateTime(2000),
-                          lastDate: DateTime.now(),
-                        );
+                      onTap: isSaving
+                          ? null
+                          : () async {
+                              final picked = await showDatePicker(
+                                context: contextDialog,
+                                initialDate: tanggal,
+                                firstDate: DateTime(2000),
+                                lastDate: DateTime.now(),
+                              );
 
-                        if (picked != null) {
-                          setDialogState(() => tanggal = picked);
-                        }
-                      },
+                              if (picked != null) {
+                                setDialogState(() => tanggal = picked);
+                              }
+                            },
                     ),
                     TextFormField(
                       controller: keterangan,
@@ -274,51 +293,71 @@ class _PakanScreenState extends State<PakanScreen> {
             ),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
+                onPressed: isSaving
+                    ? null
+                    : () => Navigator.pop(dialogContext),
                 child: const Text('Batal'),
               ),
               ElevatedButton(
-                onPressed: () async {
-                  if (!formKey.currentState!.validate()) {
-                    return;
-                  }
+                onPressed: isSaving
+                    ? null
+                    : () async {
+                        if (!formKey.currentState!.validate()) {
+                          return;
+                        }
 
-                  final pakan = PakanModel(
-                    id: data?.id,
-                    kolamId: kolamId,
-                    jenisPakan: jenis.text.trim(),
-                    jumlah: double.parse(
-                      jumlah.text.replaceAll(',', '.'),
-                    ),
-                    satuan: satuan,
-                    tanggal: tanggal,
-                    keterangan: keterangan.text.trim(),
-                  );
+                        setDialogState(() => isSaving = true);
 
-                  try {
-                    if (data == null) {
-                      await DatabaseHelper.instance.insertPakan(pakan);
-                    } else {
-                      await DatabaseHelper.instance.updatePakan(pakan);
-                    }
+                        final pakan = PakanModel(
+                          id: data?.id,
+                          kolamId: kolamId,
+                          jenisPakan: jenis.text.trim(),
+                          jumlah: double.parse(
+                            jumlah.text.trim().replaceAll(',', '.'),
+                          ),
+                          satuan: satuan,
+                          tanggal: tanggal,
+                          keterangan: keterangan.text.trim(),
+                        );
 
-                    if (!dialogContext.mounted) return;
+                        try {
+                          if (data == null) {
+                            await DatabaseHelper.instance
+                                .insertPakan(pakan);
+                          } else {
+                            await DatabaseHelper.instance
+                                .updatePakan(pakan);
+                          }
 
-                    Navigator.pop(dialogContext);
-                    await muatPakan();
-                  } catch (e) {
-                    if (!dialogContext.mounted) return;
+                          if (!mounted || !dialogContext.mounted) {
+                            return;
+                          }
 
-                    ScaffoldMessenger.of(dialogContext).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          'Gagal menyimpan data pakan: $e',
+                          Navigator.pop(dialogContext);
+                          await muatPakan();
+                        } catch (e) {
+                          if (!dialogContext.mounted) return;
+
+                          setDialogState(() => isSaving = false);
+
+                          ScaffoldMessenger.of(dialogContext).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Gagal menyimpan data pakan: $e',
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                child: isSaving
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
                         ),
-                      ),
-                    );
-                  }
-                },
-                child: const Text('Simpan'),
+                      )
+                    : const Text('Simpan'),
               ),
             ],
           ),
@@ -507,11 +546,11 @@ class _PakanScreenState extends State<PakanScreen> {
                     Expanded(
                       child: daftarPakan.isEmpty
                           ? const Center(
-                              child: Text('Belum ada catatan pakan.')
+                              child: Text('Belum ada catatan pakan.'),
                             )
                           : pakanTerfilter.isEmpty
                               ? const Center(
-                                  child: Text('Data pakan tidak ditemukan.')
+                                  child: Text('Data pakan tidak ditemukan.'),
                                 )
                               : ListView.builder(
                                   itemCount: pakanTerfilter.length,

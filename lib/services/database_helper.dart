@@ -33,71 +33,69 @@ class DatabaseHelper {
         await db.execute('PRAGMA foreign_keys = ON');
       },
       onCreate: (db, version) async {
-        await db.transaction((txn) async {
-          await txn.execute('''
-            CREATE TABLE kolam (
-              id INTEGER PRIMARY KEY AUTOINCREMENT,
-              nama TEXT NOT NULL,
-              panjang REAL NOT NULL,
-              lebar REAL NOT NULL,
-              kedalaman REAL NOT NULL,
-              created_at TEXT NOT NULL
-            )
-          ''');
+        await db.execute('''
+          CREATE TABLE kolam (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            nama TEXT NOT NULL,
+            panjang REAL NOT NULL,
+            lebar REAL NOT NULL,
+            kedalaman REAL NOT NULL,
+            created_at TEXT NOT NULL
+          )
+        ''');
 
-          await txn.execute('''
-            CREATE TABLE ikan (
-              id INTEGER PRIMARY KEY AUTOINCREMENT,
-              kolam_id INTEGER NOT NULL,
-              nama_ikan TEXT NOT NULL,
-              jumlah INTEGER NOT NULL,
-              tanggal_tebar TEXT NOT NULL,
-              keterangan TEXT,
-              FOREIGN KEY (kolam_id) REFERENCES kolam(id)
-                ON DELETE CASCADE
-            )
-          ''');
+        await db.execute('''
+          CREATE TABLE ikan (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            kolam_id INTEGER NOT NULL,
+            nama_ikan TEXT NOT NULL,
+            jumlah INTEGER NOT NULL,
+            tanggal_tebar TEXT NOT NULL,
+            keterangan TEXT,
+            FOREIGN KEY (kolam_id) REFERENCES kolam(id)
+              ON DELETE CASCADE
+          )
+        ''');
 
-          await txn.execute('''
-            CREATE TABLE pakan (
-              id INTEGER PRIMARY KEY AUTOINCREMENT,
-              kolam_id INTEGER NOT NULL,
-              jenis_pakan TEXT NOT NULL,
-              jumlah REAL NOT NULL,
-              satuan TEXT NOT NULL,
-              tanggal TEXT NOT NULL,
-              keterangan TEXT,
-              FOREIGN KEY (kolam_id) REFERENCES kolam(id)
-                ON DELETE CASCADE
-            )
-          ''');
+        await db.execute('''
+          CREATE TABLE pakan (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            kolam_id INTEGER NOT NULL,
+            jenis_pakan TEXT NOT NULL,
+            jumlah REAL NOT NULL,
+            satuan TEXT NOT NULL,
+            tanggal TEXT NOT NULL,
+            keterangan TEXT,
+            FOREIGN KEY (kolam_id) REFERENCES kolam(id)
+              ON DELETE CASCADE
+          )
+        ''');
 
-          await txn.execute('''
-            CREATE TABLE pertumbuhan (
-              id INTEGER PRIMARY KEY AUTOINCREMENT,
-              ikan_id INTEGER NOT NULL,
-              berat REAL NOT NULL,
-              panjang REAL NOT NULL,
-              tanggal TEXT NOT NULL,
-              keterangan TEXT,
-              FOREIGN KEY (ikan_id) REFERENCES ikan(id)
-                ON DELETE CASCADE
-            )
-          ''');
+        await db.execute('''
+          CREATE TABLE pertumbuhan (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ikan_id INTEGER NOT NULL,
+            berat REAL NOT NULL,
+            panjang REAL NOT NULL,
+            tanggal TEXT NOT NULL,
+            keterangan TEXT,
+            FOREIGN KEY (ikan_id) REFERENCES ikan(id)
+              ON DELETE CASCADE
+          )
+        ''');
 
-          await txn.execute('''
-            CREATE TABLE kualitas_air (
-              id INTEGER PRIMARY KEY AUTOINCREMENT,
-              kolam_id INTEGER NOT NULL,
-              suhu REAL NOT NULL,
-              ph REAL NOT NULL,
-              tanggal TEXT NOT NULL,
-              keterangan TEXT,
-              FOREIGN KEY (kolam_id) REFERENCES kolam(id)
-                ON DELETE CASCADE
-            )
-          ''');
-        });
+        await db.execute('''
+          CREATE TABLE kualitas_air (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            kolam_id INTEGER NOT NULL,
+            suhu REAL NOT NULL,
+            ph REAL NOT NULL,
+            tanggal TEXT NOT NULL,
+            keterangan TEXT,
+            FOREIGN KEY (kolam_id) REFERENCES kolam(id)
+              ON DELETE CASCADE
+          )
+        ''');
       },
     );
   }
@@ -117,10 +115,7 @@ class DatabaseHelper {
 
   Future<List<KolamModel>> getAllKolam() async {
     final db = await database;
-    final result = await db.query(
-      'kolam',
-      orderBy: 'id DESC',
-    );
+    final result = await db.query('kolam', orderBy: 'id DESC');
 
     return result.map((e) => KolamModel.fromMap(e)).toList();
   }
@@ -157,10 +152,7 @@ class DatabaseHelper {
 
   Future<List<IkanModel>> getAllIkan() async {
     final db = await database;
-    final result = await db.query(
-      'ikan',
-      orderBy: 'id DESC',
-    );
+    final result = await db.query('ikan', orderBy: 'id DESC');
 
     return result.map((e) => IkanModel.fromMap(e)).toList();
   }
@@ -197,10 +189,7 @@ class DatabaseHelper {
 
   Future<List<PakanModel>> getAllPakan() async {
     final db = await database;
-    final result = await db.query(
-      'pakan',
-      orderBy: 'id DESC',
-    );
+    final result = await db.query('pakan', orderBy: 'id DESC');
 
     return result.map((e) => PakanModel.fromMap(e)).toList();
   }

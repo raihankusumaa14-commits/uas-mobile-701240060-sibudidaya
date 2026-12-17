@@ -20,27 +20,42 @@ class _KolamScreenState extends State<KolamScreen> {
   }
 
   Future<void> muatKolam() async {
-    final data = await DatabaseHelper.instance.getAllKolam();
-    if (!mounted) return;
+    try {
+      final data = await DatabaseHelper.instance.getAllKolam();
+      if (!mounted) return;
 
-    setState(() {
-      daftarKolam = data;
-      loading = false;
-    });
+      setState(() {
+        daftarKolam = data;
+        loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => loading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal memuat kolam: $e')),
+      );
+    }
   }
 
-  Future<void> tambahKolam() async {
-    final nama = TextEditingController();
-    final panjang = TextEditingController();
-    final lebar = TextEditingController();
-    final kedalaman = TextEditingController();
+  Future<void> tambahKolam({KolamModel? kolam}) async {
+    final edit = kolam != null;
+    final nama = TextEditingController(text: kolam?.nama ?? '');
+    final panjang = TextEditingController(
+      text: kolam?.panjang.toString() ?? '',
+    );
+    final lebar = TextEditingController(
+      text: kolam?.lebar.toString() ?? '',
+    );
+    final kedalaman = TextEditingController(
+      text: kolam?.kedalaman.toString() ?? '',
+    );
 
     final formKey = GlobalKey<FormState>();
 
     await showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Tambah Kolam'),
+      builder: (dialogContext) => AlertDialog(
+        title: Text(edit ? 'Ubah Kolam' : 'Tambah Kolam'),
         content: Form(
           key: formKey,
           child: SingleChildScrollView(
@@ -87,27 +102,46 @@ class _KolamScreenState extends State<KolamScreen> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(dialogContext),
             child: const Text('Batal'),
           ),
           ElevatedButton(
             onPressed: () async {
               if (!formKey.currentState!.validate()) return;
 
-              await DatabaseHelper.instance.insertKolam(
-                KolamModel(
-                  nama: nama.text.trim(),
-                  panjang: double.parse(panjang.text.replaceAll(',', '.')),
-                  lebar: double.parse(lebar.text.replaceAll(',', '.')),
-                  kedalaman:
-                      double.parse(kedalaman.text.replaceAll(',', '.')),
+              final data = KolamModel(
+                id: kolam?.id,
+                nama: nama.text.trim(),
+                panjang: double.parse(
+                  panjang.text.replaceAll(',', '.'),
                 ),
+                lebar: double.parse(
+                  lebar.text.replaceAll(',', '.'),
+                ),
+                kedalaman: double.parse(
+                  kedalaman.text.replaceAll(',', '.'),
+                ),
+                createdAt: kolam?.createdAt,
               );
 
-              if (context.mounted) Navigator.pop(context);
-              await muatKolam();
+              try {
+                if (edit) {
+                  await DatabaseHelper.instance.updateKolam(data);
+                } else {
+                  await DatabaseHelper.instance.insertKolam(data);
+                }
+
+                if (!dialogContext.mounted) return;
+                Navigator.pop(dialogContext);
+                await muatKolam();
+              } catch (e) {
+                if (!dialogContext.mounted) return;
+                ScaffoldMessenger.of(dialogContext).showSnackBar(
+                  SnackBar(content: Text('Gagal menyimpan kolam: $e')),
+                );
+              }
             },
-            child: const Text('Simpan'),
+            child: Text(edit ? 'Simpan Perubahan' : 'Simpan'),
           ),
         ],
       ),
@@ -131,8 +165,43 @@ class _KolamScreenState extends State<KolamScreen> {
   }
 
   Future<void> hapusKolam(int id) async {
-    await DatabaseHelper.instance.deleteKolam(id);
-    await muatKolam();
+    final konfirmasi = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Hapus Kolam?'),
+        content: const Text(
+          'Data kolam beserta data ikan, pakan, '
+          'pertumbuhan, dan kualitas air yang terkait '
+          'dapat ikut terhapus. Apakah kamu yakin?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+
+    if (konfirmasi != true) return;
+
+    try {
+      await DatabaseHelper.instance.deleteKolam(id);
+      await muatKolam();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal menghapus kolam: $e')),
+      );
+    }
   }
 
   @override
@@ -170,16 +239,25 @@ class _KolamScreenState extends State<KolamScreen> {
                           'Volume: ${kolam.volumeM3.toStringAsFixed(2)} m³',
                         ),
                         isThreeLine: true,
-                        trailing: IconButton(
-                          icon: const Icon(Icons.delete, color: Colors.red),
-                          onPressed: () => hapusKolam(kolam.id!),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              icon: const Icon(Icons.edit, color: Colors.blue),
+                              onPressed: () => tambahKolam(kolam: kolam),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.delete, color: Colors.red),
+                              onPressed: () => hapusKolam(kolam.id!),
+                            ),
+                          ],
                         ),
                       ),
                     );
                   },
                 ),
       floatingActionButton: FloatingActionButton(
-        onPressed: tambahKolam,
+        onPressed: () => tambahKolam(),
         child: const Icon(Icons.add),
       ),
     );

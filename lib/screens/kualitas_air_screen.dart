@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -26,6 +27,9 @@ class _KualitasAirScreenState extends State<KualitasAirScreen> {
   int? filterKolamId;
   String urutan = 'Terbaru';
 
+  List<int> _idKolamTerakhir = [];
+  AppProvider? _providerTerpasang;
+
   @override
   void initState() {
     super.initState();
@@ -33,15 +37,56 @@ class _KualitasAirScreenState extends State<KualitasAirScreen> {
     Future.microtask(() async {
       if (!mounted) return;
 
-      await context.read<AppProvider>().loadKolam();
+      final provider = context.read<AppProvider>();
+
+      await provider.loadKolam();
 
       if (!mounted) return;
+
+      _idKolamTerakhir = provider.kolamList
+          .map((kolam) => kolam.id!)
+          .toList()
+        ..sort();
+
+      _providerTerpasang = provider;
+      provider.addListener(_periksaPerubahanKolam);
+
       await loadData();
     });
   }
 
+  void _periksaPerubahanKolam() {
+    if (!mounted) return;
+
+    final provider = _providerTerpasang;
+    if (provider == null) return;
+
+    final idSekarang = provider.kolamList
+        .map((kolam) => kolam.id!)
+        .toList()
+      ..sort();
+
+    final berubah =
+        _idKolamTerakhir.length != idSekarang.length ||
+        !_idKolamTerakhir.asMap().entries.every(
+          (entry) => entry.value == idSekarang[entry.key],
+        );
+
+    if (!berubah) return;
+
+    _idKolamTerakhir = idSekarang;
+
+    if (filterKolamId != null &&
+        !idSekarang.contains(filterKolamId)) {
+      filterKolamId = null;
+    }
+
+    loadData();
+  }
+
   @override
   void dispose() {
+    _providerTerpasang?.removeListener(_periksaPerubahanKolam);
     pencarianController.dispose();
     super.dispose();
   }
@@ -173,153 +218,155 @@ class _KualitasAirScreenState extends State<KualitasAirScreen> {
 
     DateTime tanggal = data?.tanggal ?? DateTime.now();
 
-    await showDialog(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: Text(
-            data == null
-                ? 'Tambah Data Kualitas Air'
-                : 'Edit Kualitas Air',
-          ),
-          content: SingleChildScrollView(
-            child: Form(
-              key: formKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  DropdownButtonFormField<int>(
-                    value: selectedKolamId,
-                    decoration: const InputDecoration(
-                      labelText: 'Pilih Kolam',
+    try {
+      await showDialog(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: Text(
+              data == null
+                  ? 'Tambah Data Kualitas Air'
+                  : 'Edit Kualitas Air',
+            ),
+            content: SingleChildScrollView(
+              child: Form(
+                key: formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    DropdownButtonFormField<int>(
+                      value: selectedKolamId,
+                      decoration: const InputDecoration(
+                        labelText: 'Pilih Kolam',
+                      ),
+                      items: kolamList.map((kolam) {
+                        return DropdownMenuItem<int>(
+                          value: kolam.id,
+                          child: Text(kolam.nama),
+                        );
+                      }).toList(),
+                      onChanged: (value) {
+                        setDialogState(() {
+                          selectedKolamId = value;
+                        });
+                      },
+                      validator: (value) =>
+                          value == null ? 'Pilih kolam' : null,
                     ),
-                    items: kolamList.map((kolam) {
-                      return DropdownMenuItem<int>(
-                        value: kolam.id,
-                        child: Text(kolam.nama),
-                      );
-                    }).toList(),
-                    onChanged: (value) {
-                      setDialogState(() {
-                        selectedKolamId = value;
-                      });
-                    },
-                    validator: (value) =>
-                        value == null ? 'Pilih kolam' : null,
-                  ),
-                  TextFormField(
-                    controller: suhuController,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(
-                      decimal: true,
-                      signed: true,
+                    TextFormField(
+                      controller: suhuController,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(
+                        decimal: true,
+                        signed: true,
+                      ),
+                      decoration: const InputDecoration(
+                        labelText: 'Suhu Air (°C)',
+                      ),
+                      validator: validasiSuhu,
                     ),
-                    decoration: const InputDecoration(
-                      labelText: 'Suhu Air (°C)',
+                    TextFormField(
+                      controller: phController,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(
+                        decimal: true,
+                        signed: true,
+                      ),
+                      decoration: const InputDecoration(
+                        labelText: 'pH Air',
+                      ),
+                      validator: validasiPh,
                     ),
-                    validator: validasiSuhu,
-                  ),
-                  TextFormField(
-                    controller: phController,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(
-                      decimal: true,
-                      signed: true,
-                    ),
-                    decoration: const InputDecoration(
-                      labelText: 'pH Air',
-                    ),
-                    validator: validasiPh,
-                  ),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Tanggal pemeriksaan'),
-                    subtitle: Text(
-                      '${tanggal.day}/${tanggal.month}/${tanggal.year}',
-                    ),
-                    trailing: const Icon(Icons.calendar_month),
-                    onTap: () async {
-                      final picked = await showDatePicker(
-                        context: context,
-                        initialDate: tanggal,
-                        firstDate: DateTime(2000),
-                        lastDate: DateTime.now(),
-                      );
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Tanggal pemeriksaan'),
+                      subtitle: Text(
+                        '${tanggal.day}/${tanggal.month}/${tanggal.year}',
+                      ),
+                      trailing: const Icon(Icons.calendar_month),
+                      onTap: () async {
+                        final picked = await showDatePicker(
+                          context: context,
+                          initialDate: tanggal,
+                          firstDate: DateTime(2000),
+                          lastDate: DateTime.now(),
+                        );
 
-                      if (picked != null) {
-                        setDialogState(() => tanggal = picked);
-                      }
-                    },
-                  ),
-                  TextFormField(
-                    controller: keteranganController,
-                    decoration: const InputDecoration(
-                      labelText: 'Keterangan (opsional)',
+                        if (picked != null) {
+                          setDialogState(() => tanggal = picked);
+                        }
+                      },
                     ),
-                    maxLines: 2,
-                  ),
-                ],
+                    TextFormField(
+                      controller: keteranganController,
+                      decoration: const InputDecoration(
+                        labelText: 'Keterangan (opsional)',
+                      ),
+                      maxLines: 2,
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Batal'),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                if (!formKey.currentState!.validate() ||
-                    selectedKolamId == null) {
-                  return;
-                }
-
-                final kualitas = KualitasAirModel(
-                  id: data?.id,
-                  kolamId: selectedKolamId!,
-                  suhu: double.parse(
-                    suhuController.text.trim().replaceAll(',', '.'),
-                  ),
-                  ph: double.parse(
-                    phController.text.trim().replaceAll(',', '.'),
-                  ),
-                  tanggal: tanggal,
-                  keterangan: keteranganController.text.trim(),
-                );
-
-                try {
-                  if (data == null) {
-                    await DatabaseHelper.instance
-                        .insertKualitasAir(kualitas);
-                  } else {
-                    await DatabaseHelper.instance
-                        .updateKualitasAir(kualitas);
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Batal'),
+              ),
+              ElevatedButton(
+                onPressed: () async {
+                  if (!formKey.currentState!.validate() ||
+                      selectedKolamId == null) {
+                    return;
                   }
 
-                  if (!dialogContext.mounted) return;
-
-                  Navigator.pop(dialogContext);
-                  await loadData();
-                } catch (e) {
-                  if (!dialogContext.mounted) return;
-
-                  ScaffoldMessenger.of(dialogContext).showSnackBar(
-                    SnackBar(
-                      content: Text('Gagal menyimpan data: $e'),
+                  final kualitas = KualitasAirModel(
+                    id: data?.id,
+                    kolamId: selectedKolamId!,
+                    suhu: double.parse(
+                      suhuController.text.trim().replaceAll(',', '.'),
                     ),
+                    ph: double.parse(
+                      phController.text.trim().replaceAll(',', '.'),
+                    ),
+                    tanggal: tanggal,
+                    keterangan: keteranganController.text.trim(),
                   );
-                }
-              },
-              child: const Text('Simpan'),
-            ),
-          ],
-        ),
-      ),
-    );
 
-    suhuController.dispose();
-    phController.dispose();
-    keteranganController.dispose();
+                  try {
+                    if (data == null) {
+                      await DatabaseHelper.instance
+                          .insertKualitasAir(kualitas);
+                    } else {
+                      await DatabaseHelper.instance
+                          .updateKualitasAir(kualitas);
+                    }
+
+                    if (!dialogContext.mounted) return;
+
+                    Navigator.pop(dialogContext);
+                    await loadData();
+                  } catch (e) {
+                    if (!dialogContext.mounted) return;
+
+                    ScaffoldMessenger.of(dialogContext).showSnackBar(
+                      SnackBar(
+                        content: Text('Gagal menyimpan data: $e'),
+                      ),
+                    );
+                  }
+                },
+                child: const Text('Simpan'),
+              ),
+            ],
+          ),
+        ),
+      );
+    } finally {
+      suhuController.dispose();
+      phController.dispose();
+      keteranganController.dispose();
+    }
   }
 
   Future<void> deleteData(int id) async {
@@ -351,6 +398,9 @@ class _KualitasAirScreenState extends State<KualitasAirScreen> {
 
     try {
       await DatabaseHelper.instance.deleteKualitasAir(id);
+
+      if (!mounted) return;
+
       await loadData();
     } catch (e) {
       if (!mounted) return;
@@ -548,7 +598,7 @@ class _KualitasAirScreenState extends State<KualitasAirScreen> {
                             onPressed: () async {
                               await context
                                   .read<AppProvider>()
-                                  .loadKolam();
+                                  .refreshKolam();
                             },
                             child: const Text('Coba Lagi'),
                           ),
@@ -827,7 +877,9 @@ class GrafikKualitasPainter extends CustomPainter {
           : kiri + (i / (nilai.length - 1)) * lebar;
 
       final normalisasi =
-          ((nilai[i] - minimum) / rentang).clamp(0.0, 1.0);
+          ((nilai[i] - minimum) / rentang)
+              .clamp(0.0, 1.0)
+              .toDouble();
 
       final y = atas + tinggi - normalisasi * tinggi;
 

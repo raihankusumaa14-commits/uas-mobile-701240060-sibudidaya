@@ -18,6 +18,9 @@ class _KualitasAirScreenState extends State<KualitasAirScreen> {
   List<KualitasAirModel> kualitasList = [];
 
   bool isLoading = true;
+  bool _sedangMemuatData = false;
+  bool _perluMuatUlang = false;
+
   String? errorMessage;
 
   final TextEditingController pencarianController =
@@ -78,7 +81,7 @@ class _KualitasAirScreenState extends State<KualitasAirScreen> {
 
     if (filterKolamId != null &&
         !idSekarang.contains(filterKolamId)) {
-      filterKolamId = null;
+      setState(() => filterKolamId = null);
     }
 
     loadData();
@@ -94,28 +97,45 @@ class _KualitasAirScreenState extends State<KualitasAirScreen> {
   Future<void> loadData() async {
     if (!mounted) return;
 
-    setState(() {
-      isLoading = true;
-      errorMessage = null;
-    });
+    if (_sedangMemuatData) {
+      _perluMuatUlang = true;
+      return;
+    }
+
+    _sedangMemuatData = true;
 
     try {
-      final hasil =
-          await DatabaseHelper.instance.getAllKualitasAir();
+      do {
+        _perluMuatUlang = false;
 
-      if (!mounted) return;
+        if (!mounted) break;
 
-      setState(() {
-        kualitasList = hasil;
-        isLoading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
+        setState(() {
+          isLoading = true;
+          errorMessage = null;
+        });
 
-      setState(() {
-        errorMessage = 'Gagal memuat kualitas air: $e';
-        isLoading = false;
-      });
+        try {
+          final hasil =
+              await DatabaseHelper.instance.getAllKualitasAir();
+
+          if (!mounted) break;
+
+          setState(() {
+            kualitasList = hasil;
+            isLoading = false;
+          });
+        } catch (e) {
+          if (!mounted) break;
+
+          setState(() {
+            errorMessage = 'Gagal memuat kualitas air: $e';
+            isLoading = false;
+          });
+        }
+      } while (mounted && _perluMuatUlang);
+    } finally {
+      _sedangMemuatData = false;
     }
   }
 
@@ -213,154 +233,210 @@ class _KualitasAirScreenState extends State<KualitasAirScreen> {
       text: data?.keterangan ?? '',
     );
 
-    int? selectedKolamId =
-        data?.kolamId ?? kolamList.first.id;
+    final kolamTersedia = kolamList.any(
+      (kolam) => kolam.id == data?.kolamId,
+    );
+
+    int? selectedKolamId = kolamTersedia
+        ? data!.kolamId
+        : kolamList.first.id;
 
     DateTime tanggal = data?.tanggal ?? DateTime.now();
 
     try {
       await showDialog(
         context: context,
-        builder: (dialogContext) => StatefulBuilder(
-          builder: (context, setDialogState) => AlertDialog(
-            title: Text(
-              data == null
-                  ? 'Tambah Data Kualitas Air'
-                  : 'Edit Kualitas Air',
-            ),
-            content: SingleChildScrollView(
-              child: Form(
-                key: formKey,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    DropdownButtonFormField<int>(
-                      initialValue: selectedKolamId,
-                      decoration: const InputDecoration(
-                        labelText: 'Pilih Kolam',
-                      ),
-                      items: kolamList.map((kolam) {
-                        return DropdownMenuItem<int>(
-                          value: kolam.id,
-                          child: Text(kolam.nama),
-                        );
-                      }).toList(),
-                      onChanged: (value) {
-                        setDialogState(() {
-                          selectedKolamId = value;
-                        });
-                      },
-                      validator: (value) =>
-                          value == null ? 'Pilih kolam' : null,
-                    ),
-                    TextFormField(
-                      controller: suhuController,
-                      keyboardType:
-                          const TextInputType.numberWithOptions(
-                        decimal: true,
-                        signed: true,
-                      ),
-                      decoration: const InputDecoration(
-                        labelText: 'Suhu Air (°C)',
-                      ),
-                      validator: validasiSuhu,
-                    ),
-                    TextFormField(
-                      controller: phController,
-                      keyboardType:
-                          const TextInputType.numberWithOptions(
-                        decimal: true,
-                        signed: true,
-                      ),
-                      decoration: const InputDecoration(
-                        labelText: 'pH Air',
-                      ),
-                      validator: validasiPh,
-                    ),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Tanggal pemeriksaan'),
-                      subtitle: Text(
-                        '${tanggal.day}/${tanggal.month}/${tanggal.year}',
-                      ),
-                      trailing: const Icon(Icons.calendar_month),
-                      onTap: () async {
-                        final picked = await showDatePicker(
-                          context: context,
-                          initialDate: tanggal,
-                          firstDate: DateTime(2000),
-                          lastDate: DateTime.now(),
-                        );
+        builder: (dialogContext) {
+          bool isSaving = false;
 
-                        if (picked != null) {
-                          setDialogState(() => tanggal = picked);
-                        }
-                      },
-                    ),
-                    TextFormField(
-                      controller: keteranganController,
-                      decoration: const InputDecoration(
-                        labelText: 'Keterangan (opsional)',
+          return StatefulBuilder(
+            builder: (context, setDialogState) => AlertDialog(
+              title: Text(
+                data == null
+                    ? 'Tambah Data Kualitas Air'
+                    : 'Edit Kualitas Air',
+              ),
+              content: SingleChildScrollView(
+                child: Form(
+                  key: formKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      DropdownButtonFormField<int>(
+                        initialValue: selectedKolamId,
+                        decoration: const InputDecoration(
+                          labelText: 'Pilih Kolam',
+                        ),
+                        items: kolamList.map((kolam) {
+                          return DropdownMenuItem<int>(
+                            value: kolam.id,
+                            child: Text(kolam.nama),
+                          );
+                        }).toList(),
+                        onChanged: isSaving
+                            ? null
+                            : (value) {
+                                setDialogState(() {
+                                  selectedKolamId = value;
+                                });
+                              },
+                        validator: (value) =>
+                            value == null ? 'Pilih kolam' : null,
                       ),
-                      maxLines: 2,
-                    ),
-                  ],
+                      TextFormField(
+                        controller: suhuController,
+                        enabled: !isSaving,
+                        keyboardType:
+                            const TextInputType.numberWithOptions(
+                          decimal: true,
+                          signed: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Suhu Air (°C)',
+                        ),
+                        validator: validasiSuhu,
+                      ),
+                      TextFormField(
+                        controller: phController,
+                        enabled: !isSaving,
+                        keyboardType:
+                            const TextInputType.numberWithOptions(
+                          decimal: true,
+                          signed: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'pH Air',
+                        ),
+                        validator: validasiPh,
+                      ),
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Tanggal pemeriksaan'),
+                        subtitle: Text(
+                          '${tanggal.day}/${tanggal.month}/${tanggal.year}',
+                        ),
+                        trailing: const Icon(Icons.calendar_month),
+                        onTap: isSaving
+                            ? null
+                            : () async {
+                                final sekarang = DateTime.now();
+
+                                final tanggalAwal =
+                                    tanggal.isAfter(sekarang)
+                                        ? sekarang
+                                        : tanggal;
+
+                                final picked = await showDatePicker(
+                                  context: context,
+                                  initialDate: tanggalAwal,
+                                  firstDate: DateTime(2000),
+                                  lastDate: sekarang,
+                                );
+
+                                if (picked != null) {
+                                  setDialogState(
+                                    () => tanggal = picked,
+                                  );
+                                }
+                              },
+                      ),
+                      TextFormField(
+                        controller: keteranganController,
+                        enabled: !isSaving,
+                        decoration: const InputDecoration(
+                          labelText: 'Keterangan (opsional)',
+                        ),
+                        maxLines: 2,
+                      ),
+                    ],
+                  ),
                 ),
               ),
+              actions: [
+                TextButton(
+                  onPressed: isSaving
+                      ? null
+                      : () => Navigator.pop(dialogContext),
+                  child: const Text('Batal'),
+                ),
+                ElevatedButton(
+                  onPressed: isSaving
+                      ? null
+                      : () async {
+                          if (!formKey.currentState!.validate() ||
+                              selectedKolamId == null) {
+                            return;
+                          }
+
+                          setDialogState(() => isSaving = true);
+
+                          final kualitas = KualitasAirModel(
+                            id: data?.id,
+                            kolamId: selectedKolamId!,
+                            suhu: double.parse(
+                              suhuController.text
+                                  .trim()
+                                  .replaceAll(',', '.'),
+                            ),
+                            ph: double.parse(
+                              phController.text
+                                  .trim()
+                                  .replaceAll(',', '.'),
+                            ),
+                            tanggal: tanggal,
+                            keterangan:
+                                keteranganController.text.trim(),
+                          );
+
+                          try {
+                            if (data == null) {
+                              await DatabaseHelper.instance
+                                  .insertKualitasAir(kualitas);
+                            } else {
+                              await DatabaseHelper.instance
+                                  .updateKualitasAir(kualitas);
+                            }
+
+                            if (!dialogContext.mounted) return;
+
+                            Navigator.pop(dialogContext);
+
+                            if (mounted) {
+                              await loadData();
+                            }
+                          } catch (e) {
+                            if (!dialogContext.mounted) return;
+
+                            ScaffoldMessenger.of(dialogContext)
+                                .showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Gagal menyimpan data: $e',
+                                ),
+                              ),
+                            );
+                          } finally {
+                            if (dialogContext.mounted) {
+                              setDialogState(
+                                () => isSaving = false,
+                              );
+                            }
+                          }
+                        },
+                  child: isSaving
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                          ),
+                        )
+                      : const Text('Simpan'),
+                ),
+              ],
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: const Text('Batal'),
-              ),
-              ElevatedButton(
-                onPressed: () async {
-                  if (!formKey.currentState!.validate() ||
-                      selectedKolamId == null) {
-                    return;
-                  }
-
-                  final kualitas = KualitasAirModel(
-                    id: data?.id,
-                    kolamId: selectedKolamId!,
-                    suhu: double.parse(
-                      suhuController.text.trim().replaceAll(',', '.'),
-                    ),
-                    ph: double.parse(
-                      phController.text.trim().replaceAll(',', '.'),
-                    ),
-                    tanggal: tanggal,
-                    keterangan: keteranganController.text.trim(),
-                  );
-
-                  try {
-                    if (data == null) {
-                      await DatabaseHelper.instance
-                          .insertKualitasAir(kualitas);
-                    } else {
-                      await DatabaseHelper.instance
-                          .updateKualitasAir(kualitas);
-                    }
-
-                    if (!dialogContext.mounted) return;
-
-                    Navigator.pop(dialogContext);
-                    await loadData();
-                  } catch (e) {
-                    if (!dialogContext.mounted) return;
-
-                    ScaffoldMessenger.of(dialogContext).showSnackBar(
-                      SnackBar(
-                        content: Text('Gagal menyimpan data: $e'),
-                      ),
-                    );
-                  }
-                },
-                child: const Text('Simpan'),
-              ),
-            ],
-          ),
-        ),
+          );
+        },
       );
     } finally {
       suhuController.dispose();
@@ -429,7 +505,7 @@ class _KualitasAirScreenState extends State<KualitasAirScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Pemeriksaan Terakhir',
+              'Pemeriksaan Terakhir Sesuai Filter',
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
@@ -472,13 +548,17 @@ class _KualitasAirScreenState extends State<KualitasAirScreen> {
             ),
             const SizedBox(height: 8),
             Text(
+              'Kolam: ${terakhir.kolamId}',
+            ),
+            Text(
               'Tanggal: ${terakhir.tanggal.day}/'
               '${terakhir.tanggal.month}/'
               '${terakhir.tanggal.year}',
             ),
             const Text(
-              'Nilai ini merupakan hasil pencatatan, '
-              'bukan penilaian otomatis keamanan air.',
+              'Ringkasan mengikuti filter kolam dan pencarian aktif. '
+              'Nilai ini merupakan hasil pencatatan, bukan penilaian '
+              'otomatis keamanan air.',
               style: TextStyle(
                 fontSize: 11,
                 color: Colors.grey,
@@ -574,7 +654,9 @@ class _KualitasAirScreenState extends State<KualitasAirScreen> {
         foregroundColor: Colors.white,
       ),
       body: isLoading || provider.isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(
+              child: CircularProgressIndicator(),
+            )
           : errorMessage != null
               ? Center(
                   child: Column(
@@ -626,7 +708,9 @@ class _KualitasAirScreenState extends State<KualitasAirScreen> {
                                       icon: const Icon(Icons.clear),
                                       onPressed: () {
                                         pencarianController.clear();
-                                        setState(() => kataKunci = '');
+                                        setState(
+                                          () => kataKunci = '',
+                                        );
                                       },
                                     ),
                               border: const OutlineInputBorder(),
@@ -659,7 +743,9 @@ class _KualitasAirScreenState extends State<KualitasAirScreen> {
                                     }),
                                   ],
                                   onChanged: (value) {
-                                    setState(() => filterKolamId = value);
+                                    setState(
+                                      () => filterKolamId = value,
+                                    );
                                   },
                                 ),
                               ),
@@ -773,7 +859,8 @@ class _KualitasAirScreenState extends State<KualitasAirScreen> {
                                                 onSelected: (value) {
                                                   if (value == 'edit') {
                                                     showForm(data: data);
-                                                  } else if (value == 'hapus') {
+                                                  } else if (value ==
+                                                      'hapus') {
                                                     deleteData(data.id!);
                                                   }
                                                 },
@@ -797,7 +884,11 @@ class _KualitasAirScreenState extends State<KualitasAirScreen> {
                       ],
                     ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () => showForm(),
+        onPressed: isLoading ||
+                provider.isLoading ||
+                provider.kolamList.isEmpty
+            ? null
+            : () => showForm(),
         child: const Icon(Icons.add),
       ),
     );
@@ -819,7 +910,7 @@ class GrafikKualitasPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (nilai.isEmpty) return;
+    if (nilai.isEmpty || tanggal.isEmpty) return;
 
     const kiri = 12.0;
     const kanan = 12.0;
@@ -828,6 +919,8 @@ class GrafikKualitasPainter extends CustomPainter {
 
     final lebar = size.width - kiri - kanan;
     final tinggi = size.height - atas - bawah;
+
+    if (lebar <= 0 || tinggi <= 0) return;
 
     final minimumData = nilai.reduce((a, b) => a < b ? a : b);
     final maksimumData = nilai.reduce((a, b) => a > b ? a : b);
@@ -843,6 +936,16 @@ class GrafikKualitasPainter extends CustomPainter {
             : maksimumData);
 
     final rentang = maksimum - minimum;
+
+    final tanggalAwal = tanggal
+        .map((e) => e.millisecondsSinceEpoch)
+        .reduce((a, b) => a < b ? a : b);
+
+    final tanggalAkhir = tanggal
+        .map((e) => e.millisecondsSinceEpoch)
+        .reduce((a, b) => a > b ? a : b);
+
+    final rentangWaktu = tanggalAkhir - tanggalAwal;
 
     final grid = Paint()
       ..color = Colors.grey.withValues(alpha: 0.3)
@@ -872,14 +975,16 @@ class GrafikKualitasPainter extends CustomPainter {
     final posisi = <Offset>[];
 
     for (int i = 0; i < nilai.length; i++) {
-      final x = nilai.length == 1
-          ? kiri + lebar / 2
-          : kiri + (i / (nilai.length - 1)) * lebar;
+      final waktu = tanggal[i].millisecondsSinceEpoch;
 
-      final normalisasi =
-          ((nilai[i] - minimum) / rentang)
-              .clamp(0.0, 1.0)
-              .toDouble();
+      final x = rentangWaktu == 0
+          ? kiri + lebar / 2
+          : kiri +
+              ((waktu - tanggalAwal) / rentangWaktu) * lebar;
+
+      final normalisasi = ((nilai[i] - minimum) / rentang)
+          .clamp(0.0, 1.0)
+          .toDouble();
 
       final y = atas + tinggi - normalisasi * tinggi;
 
@@ -902,11 +1007,9 @@ class GrafikKualitasPainter extends CustomPainter {
       canvas.drawCircle(posisi[i], 4, titik);
 
       if (nilai.length <= 10) {
-        final label = '${tanggal[i].day}/${tanggal[i].month}';
-
         final teks = TextPainter(
           text: TextSpan(
-            text: label,
+            text: '${tanggal[i].day}/${tanggal[i].month}',
             style: const TextStyle(
               fontSize: 9,
               color: Colors.grey,
@@ -915,13 +1018,13 @@ class GrafikKualitasPainter extends CustomPainter {
           textDirection: TextDirection.ltr,
         )..layout();
 
-        teks.paint(
-          canvas,
-          Offset(
-            posisi[i].dx - teks.width / 2,
-            size.height - teks.height,
-          ),
+        final posisiTeks = Offset(
+          (posisi[i].dx - teks.width / 2)
+              .clamp(0.0, size.width - teks.width),
+          size.height - teks.height,
         );
+
+        teks.paint(canvas, posisiTeks);
       }
     }
   }
@@ -930,9 +1033,20 @@ class GrafikKualitasPainter extends CustomPainter {
   bool shouldRepaint(
     covariant GrafikKualitasPainter oldDelegate,
   ) {
-    return oldDelegate.nilai != nilai ||
-        oldDelegate.tanggal != tanggal ||
+    if (oldDelegate.nilai.length != nilai.length ||
+        oldDelegate.tanggal.length != tanggal.length ||
         oldDelegate.batasMinimum != batasMinimum ||
-        oldDelegate.batasMaksimum != batasMaksimum;
+        oldDelegate.batasMaksimum != batasMaksimum) {
+      return true;
+    }
+
+    for (int i = 0; i < nilai.length; i++) {
+      if (oldDelegate.nilai[i] != nilai[i] ||
+          oldDelegate.tanggal[i] != tanggal[i]) {
+        return true;
+      }
+    }
+
+    return false;
   }
 }

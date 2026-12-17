@@ -79,115 +79,119 @@ class _KolamScreenState extends State<KolamScreen> {
 
     final formKey = GlobalKey<FormState>();
 
-    await showDialog(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(edit ? 'Ubah Kolam' : 'Tambah Kolam'),
-        content: Form(
-          key: formKey,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextFormField(
-                  controller: nama,
-                  decoration: const InputDecoration(
-                    labelText: 'Nama Kolam',
+    try {
+      await showDialog(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(edit ? 'Ubah Kolam' : 'Tambah Kolam'),
+          content: Form(
+            key: formKey,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    controller: nama,
+                    decoration: const InputDecoration(
+                      labelText: 'Nama Kolam',
+                    ),
+                    validator: (v) =>
+                        v == null || v.trim().isEmpty
+                            ? 'Nama kolam wajib diisi'
+                            : null,
                   ),
-                  validator: (v) =>
-                      v == null || v.trim().isEmpty
-                          ? 'Nama kolam wajib diisi'
-                          : null,
-                ),
-                TextFormField(
-                  controller: panjang,
-                  decoration: const InputDecoration(
-                    labelText: 'Panjang (meter)',
+                  TextFormField(
+                    controller: panjang,
+                    decoration: const InputDecoration(
+                      labelText: 'Panjang (meter)',
+                    ),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    validator: angkaValid,
                   ),
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
+                  TextFormField(
+                    controller: lebar,
+                    decoration: const InputDecoration(
+                      labelText: 'Lebar (meter)',
+                    ),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    validator: angkaValid,
                   ),
-                  validator: angkaValid,
-                ),
-                TextFormField(
-                  controller: lebar,
-                  decoration: const InputDecoration(
-                    labelText: 'Lebar (meter)',
+                  TextFormField(
+                    controller: kedalaman,
+                    decoration: const InputDecoration(
+                      labelText: 'Kedalaman (meter)',
+                    ),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    validator: angkaValid,
                   ),
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  validator: angkaValid,
-                ),
-                TextFormField(
-                  controller: kedalaman,
-                  decoration: const InputDecoration(
-                    labelText: 'Kedalaman (meter)',
-                  ),
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  validator: angkaValid,
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Batal'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              if (!formKey.currentState!.validate()) return;
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Batal'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                if (!formKey.currentState!.validate()) return;
 
-              final data = KolamModel(
-                id: kolam?.id,
-                nama: nama.text.trim(),
-                panjang: double.parse(
-                  panjang.text.trim().replaceAll(',', '.'),
-                ),
-                lebar: double.parse(
-                  lebar.text.trim().replaceAll(',', '.'),
-                ),
-                kedalaman: double.parse(
-                  kedalaman.text.trim().replaceAll(',', '.'),
-                ),
-                createdAt: kolam?.createdAt,
-              );
-
-              try {
-                if (edit) {
-                  await DatabaseHelper.instance.updateKolam(data);
-                } else {
-                  await DatabaseHelper.instance.insertKolam(data);
-                }
-
-                await context.read<AppProvider>().refreshKolam();
-
-                if (!dialogContext.mounted) return;
-                Navigator.pop(dialogContext);
-              } catch (e) {
-                if (!dialogContext.mounted) return;
-
-                ScaffoldMessenger.of(dialogContext).showSnackBar(
-                  SnackBar(
-                    content: Text('Gagal menyimpan kolam: $e'),
+                final data = KolamModel(
+                  id: kolam?.id,
+                  nama: nama.text.trim(),
+                  panjang: double.parse(
+                    panjang.text.trim().replaceAll(',', '.'),
                   ),
+                  lebar: double.parse(
+                    lebar.text.trim().replaceAll(',', '.'),
+                  ),
+                  kedalaman: double.parse(
+                    kedalaman.text.trim().replaceAll(',', '.'),
+                  ),
+                  createdAt: kolam?.createdAt,
                 );
-              }
-            },
-            child: Text(edit ? 'Simpan Perubahan' : 'Simpan'),
-          ),
-        ],
-      ),
-    );
 
-    nama.dispose();
-    panjang.dispose();
-    lebar.dispose();
-    kedalaman.dispose();
+                try {
+                  if (edit) {
+                    await DatabaseHelper.instance.updateKolam(data);
+                  } else {
+                    await DatabaseHelper.instance.insertKolam(data);
+                  }
+
+                  if (!mounted || !dialogContext.mounted) return;
+
+                  await context.read<AppProvider>().refreshKolam();
+
+                  if (!dialogContext.mounted) return;
+                  Navigator.pop(dialogContext);
+                } catch (e) {
+                  if (!dialogContext.mounted) return;
+
+                  ScaffoldMessenger.of(dialogContext).showSnackBar(
+                    SnackBar(
+                      content: Text('Gagal menyimpan kolam: $e'),
+                    ),
+                  );
+                }
+              },
+              child: Text(edit ? 'Simpan Perubahan' : 'Simpan'),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      nama.dispose();
+      panjang.dispose();
+      lebar.dispose();
+      kedalaman.dispose();
+    }
   }
 
   String? angkaValid(String? value) {
@@ -304,7 +308,7 @@ class _KolamScreenState extends State<KolamScreen> {
                         children: [
                           Expanded(
                             child: DropdownButtonFormField<String>(
-                              value: filterUkuran,
+                              initialValue: filterUkuran,
                               decoration: const InputDecoration(
                                 labelText: 'Ukuran',
                                 border: OutlineInputBorder(),
@@ -337,7 +341,7 @@ class _KolamScreenState extends State<KolamScreen> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: DropdownButtonFormField<String>(
-                              value: urutan,
+                              initialValue: urutan,
                               decoration: const InputDecoration(
                                 labelText: 'Urutkan',
                                 border: OutlineInputBorder(),

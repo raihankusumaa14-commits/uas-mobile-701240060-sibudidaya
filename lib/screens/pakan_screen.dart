@@ -24,6 +24,9 @@ class _PakanScreenState extends State<PakanScreen> {
   String kataKunci = '';
   String filterSatuan = 'Semua';
 
+  List<int> _idKolamTerakhir = [];
+  bool _sedangMemuatPakan = false;
+
   @override
   void initState() {
     super.initState();
@@ -35,8 +38,46 @@ class _PakanScreenState extends State<PakanScreen> {
 
       if (!mounted) return;
 
+      _idKolamTerakhir = _ambilIdKolam(
+        context.read<AppProvider>(),
+      );
+
       await muatPakan();
     });
+  }
+
+  List<int> _ambilIdKolam(AppProvider provider) {
+    return provider.kolamList
+        .map((kolam) => kolam.id!)
+        .toList()
+      ..sort();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+
+    final provider = context.watch<AppProvider>();
+    final idKolamSekarang = _ambilIdKolam(provider);
+
+    if (_idKolamTerakhir.isNotEmpty &&
+        !_samaIdKolam(_idKolamTerakhir, idKolamSekarang)) {
+      _idKolamTerakhir = idKolamSekarang;
+      Future.microtask(muatPakan);
+    } else if (_idKolamTerakhir.isEmpty &&
+        idKolamSekarang.isNotEmpty) {
+      _idKolamTerakhir = idKolamSekarang;
+    }
+  }
+
+  bool _samaIdKolam(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+
+    for (int i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+
+    return true;
   }
 
   @override
@@ -46,7 +87,9 @@ class _PakanScreenState extends State<PakanScreen> {
   }
 
   Future<void> muatPakan() async {
-    if (!mounted) return;
+    if (!mounted || _sedangMemuatPakan) return;
+
+    _sedangMemuatPakan = true;
 
     setState(() {
       loading = true;
@@ -70,6 +113,8 @@ class _PakanScreenState extends State<PakanScreen> {
         errorMessage = 'Gagal memuat data pakan: $e';
         loading = false;
       });
+    } finally {
+      _sedangMemuatPakan = false;
     }
   }
 
@@ -227,8 +272,7 @@ class _PakanScreenState extends State<PakanScreen> {
           ),
           actions: [
             TextButton(
-              onPressed: () =>
-                  Navigator.pop(dialogContext),
+              onPressed: () => Navigator.pop(dialogContext),
               child: const Text('Batal'),
             ),
             ElevatedButton(
@@ -251,23 +295,19 @@ class _PakanScreenState extends State<PakanScreen> {
 
                 try {
                   if (data == null) {
-                    await DatabaseHelper.instance
-                        .insertPakan(pakan);
+                    await DatabaseHelper.instance.insertPakan(pakan);
                   } else {
-                    await DatabaseHelper.instance
-                        .updatePakan(pakan);
+                    await DatabaseHelper.instance.updatePakan(pakan);
                   }
 
                   if (!dialogContext.mounted) return;
 
                   Navigator.pop(dialogContext);
-
                   await muatPakan();
                 } catch (e) {
                   if (!dialogContext.mounted) return;
 
-                  ScaffoldMessenger.of(dialogContext)
-                      .showSnackBar(
+                  ScaffoldMessenger.of(dialogContext).showSnackBar(
                     SnackBar(
                       content: Text(
                         'Gagal menyimpan data pakan: $e',
@@ -298,13 +338,11 @@ class _PakanScreenState extends State<PakanScreen> {
         ),
         actions: [
           TextButton(
-            onPressed: () =>
-                Navigator.pop(dialogContext, false),
+            onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text('Batal'),
           ),
           ElevatedButton(
-            onPressed: () =>
-                Navigator.pop(dialogContext, true),
+            onPressed: () => Navigator.pop(dialogContext, true),
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.red,
               foregroundColor: Colors.white,
@@ -372,9 +410,7 @@ class _PakanScreenState extends State<PakanScreen> {
         foregroundColor: Colors.white,
       ),
       body: loading
-          ? const Center(
-              child: CircularProgressIndicator(),
-            )
+          ? const Center(child: CircularProgressIndicator())
           : errorMessage != null
               ? Center(
                   child: Padding(
@@ -398,9 +434,7 @@ class _PakanScreenState extends State<PakanScreen> {
               : Column(
                   children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        12, 12, 12, 4,
-                      ),
+                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
                       child: TextField(
                         controller: pencarianController,
                         onChanged: (value) {
@@ -409,16 +443,13 @@ class _PakanScreenState extends State<PakanScreen> {
                           });
                         },
                         decoration: InputDecoration(
-                          hintText:
-                              'Cari jenis pakan atau kolam...',
-                          prefixIcon:
-                              const Icon(Icons.search),
+                          hintText: 'Cari jenis pakan atau kolam...',
+                          prefixIcon: const Icon(Icons.search),
                           suffixIcon: kataKunci.isNotEmpty
                               ? IconButton(
                                   icon: const Icon(Icons.clear),
                                   onPressed: () {
                                     pencarianController.clear();
-
                                     setState(() {
                                       kataKunci = '';
                                     });
@@ -426,8 +457,7 @@ class _PakanScreenState extends State<PakanScreen> {
                                 )
                               : null,
                           border: OutlineInputBorder(
-                            borderRadius:
-                                BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(12),
                           ),
                         ),
                       ),
@@ -474,39 +504,27 @@ class _PakanScreenState extends State<PakanScreen> {
                     Expanded(
                       child: daftarPakan.isEmpty
                           ? const Center(
-                              child: Text(
-                                'Belum ada catatan pakan.',
-                              ),
+                              child: Text('Belum ada catatan pakan.')
                             )
                           : pakanTerfilter.isEmpty
                               ? const Center(
-                                  child: Text(
-                                    'Data pakan tidak ditemukan.',
-                                  ),
+                                  child: Text('Data pakan tidak ditemukan.')
                                 )
                               : ListView.builder(
-                                  itemCount:
-                                      pakanTerfilter.length,
+                                  itemCount: pakanTerfilter.length,
                                   itemBuilder: (context, index) {
-                                    final pakan =
-                                        pakanTerfilter[index];
+                                    final pakan = pakanTerfilter[index];
 
                                     return Card(
-                                      margin:
-                                          const EdgeInsets.symmetric(
+                                      margin: const EdgeInsets.symmetric(
                                         horizontal: 12,
                                         vertical: 6,
                                       ),
                                       child: ListTile(
-                                        leading:
-                                            const CircleAvatar(
-                                          child: Icon(
-                                            Icons.restaurant,
-                                          ),
+                                        leading: const CircleAvatar(
+                                          child: Icon(Icons.restaurant),
                                         ),
-                                        title: Text(
-                                          pakan.jenisPakan,
-                                        ),
+                                        title: Text(pakan.jenisPakan),
                                         subtitle: Text(
                                           '${pakan.jumlah} ${pakan.satuan}\n'
                                           'Kolam: ${namaKolam(pakan.kolamId, provider)}\n'
@@ -516,18 +534,12 @@ class _PakanScreenState extends State<PakanScreen> {
                                           '${pakan.tanggal.year}',
                                         ),
                                         isThreeLine: true,
-                                        trailing:
-                                            PopupMenuButton<String>(
+                                        trailing: PopupMenuButton<String>(
                                           onSelected: (value) {
                                             if (value == 'edit') {
-                                              tambahPakan(
-                                                data: pakan,
-                                              );
-                                            } else if (value ==
-                                                'hapus') {
-                                              hapusPakan(
-                                                pakan.id!,
-                                              );
+                                              tambahPakan(data: pakan);
+                                            } else if (value == 'hapus') {
+                                              hapusPakan(pakan.id!);
                                             }
                                           },
                                           itemBuilder: (context) => [
@@ -555,3 +567,4 @@ class _PakanScreenState extends State<PakanScreen> {
     );
   }
 }
+

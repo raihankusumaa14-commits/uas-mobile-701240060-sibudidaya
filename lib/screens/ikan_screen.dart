@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -18,6 +17,11 @@ class _IkanScreenState extends State<IkanScreen> {
   bool loading = true;
   String? errorMessage;
 
+  final TextEditingController pencarianController =
+      TextEditingController();
+
+  String kataKunci = '';
+
   @override
   void initState() {
     super.initState();
@@ -27,6 +31,12 @@ class _IkanScreenState extends State<IkanScreen> {
       await context.read<AppProvider>().loadIkan();
       await muatIkan();
     });
+  }
+
+  @override
+  void dispose() {
+    pencarianController.dispose();
+    super.dispose();
   }
 
   Future<void> muatIkan() async {
@@ -227,12 +237,22 @@ class _IkanScreenState extends State<IkanScreen> {
   String namaKolam(int id, AppProvider provider) {
     final hasil = provider.kolamList.where((k) => k.id == id);
 
-    return hasil.isEmpty ? 'Kolam tidak ditemukan' : hasil.first.nama;
+    return hasil.isEmpty
+        ? 'Kolam tidak ditemukan'
+        : hasil.first.nama;
   }
 
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<AppProvider>();
+
+    final ikanTerfilter = daftarIkan.where((ikan) {
+      final namaIkan = ikan.namaIkan.toLowerCase();
+      final nama = namaKolam(ikan.kolamId, provider).toLowerCase();
+      final kata = kataKunci.toLowerCase();
+
+      return namaIkan.contains(kata) || nama.contains(kata);
+    }).toList();
 
     return Scaffold(
       appBar: AppBar(
@@ -259,40 +279,82 @@ class _IkanScreenState extends State<IkanScreen> {
                   ? const Center(
                       child: Text('Belum ada data ikan.'),
                     )
-                  : ListView.builder(
-                      itemCount: daftarIkan.length,
-                      itemBuilder: (context, index) {
-                        final ikan = daftarIkan[index];
-
-                        return Card(
-                          margin: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
-                          ),
-                          child: ListTile(
-                            leading: const CircleAvatar(
-                              child: Icon(Icons.set_meal),
-                            ),
-                            title: Text(ikan.namaIkan),
-                            subtitle: Text(
-                              '${ikan.jumlah} ekor\n'
-                              'Kolam: ${namaKolam(ikan.kolamId, provider)}\n'
-                              'Tanggal tebar: '
-                              '${ikan.tanggalTebar.day}/'
-                              '${ikan.tanggalTebar.month}/'
-                              '${ikan.tanggalTebar.year}',
-                            ),
-                            isThreeLine: true,
-                            trailing: IconButton(
-                              icon: const Icon(
-                                Icons.delete,
-                                color: Colors.red,
+                  : Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: TextField(
+                            controller: pencarianController,
+                            onChanged: (value) {
+                              setState(() {
+                                kataKunci = value.trim();
+                              });
+                            },
+                            decoration: InputDecoration(
+                              hintText: 'Cari jenis ikan atau kolam...',
+                              prefixIcon: const Icon(Icons.search),
+                              suffixIcon: kataKunci.isNotEmpty
+                                  ? IconButton(
+                                      icon: const Icon(Icons.clear),
+                                      onPressed: () {
+                                        pencarianController.clear();
+                                        setState(() {
+                                          kataKunci = '';
+                                        });
+                                      },
+                                    )
+                                  : null,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
                               ),
-                              onPressed: () => hapusIkan(ikan.id!),
                             ),
                           ),
-                        );
-                      },
+                        ),
+                        Expanded(
+                          child: ikanTerfilter.isEmpty
+                              ? const Center(
+                                  child: Text(
+                                    'Data ikan tidak ditemukan.',
+                                  ),
+                                )
+                              : ListView.builder(
+                                  itemCount: ikanTerfilter.length,
+                                  itemBuilder: (context, index) {
+                                    final ikan = ikanTerfilter[index];
+
+                                    return Card(
+                                      margin: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 6,
+                                      ),
+                                      child: ListTile(
+                                        leading: const CircleAvatar(
+                                          child: Icon(Icons.set_meal),
+                                        ),
+                                        title: Text(ikan.namaIkan),
+                                        subtitle: Text(
+                                          '${ikan.jumlah} ekor\n'
+                                          'Kolam: ${namaKolam(ikan.kolamId, provider)}\n'
+                                          'Tanggal tebar: '
+                                          '${ikan.tanggalTebar.day}/'
+                                          '${ikan.tanggalTebar.month}/'
+                                          '${ikan.tanggalTebar.year}',
+                                        ),
+                                        isThreeLine: true,
+                                        trailing: IconButton(
+                                          icon: const Icon(
+                                            Icons.delete,
+                                            color: Colors.red,
+                                          ),
+                                          onPressed: () =>
+                                              hapusIkan(ikan.id!),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                        ),
+                      ],
                     ),
       floatingActionButton: FloatingActionButton(
         onPressed: tambahIkan,
@@ -301,3 +363,4 @@ class _IkanScreenState extends State<IkanScreen> {
     );
   }
 }
+

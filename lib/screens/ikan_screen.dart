@@ -21,7 +21,12 @@ class _IkanScreenState extends State<IkanScreen> {
   @override
   void initState() {
     super.initState();
-    muatIkan();
+
+    Future.microtask(() async {
+      if (!mounted) return;
+      await context.read<AppProvider>().loadIkan();
+      await muatIkan();
+    });
   }
 
   Future<void> muatIkan() async {
@@ -176,6 +181,7 @@ class _IkanScreenState extends State<IkanScreen> {
                   Navigator.pop(dialogContext);
                 }
 
+                await context.read<AppProvider>().refreshIkan();
                 await muatIkan();
               },
               child: const Text('Simpan'),
@@ -214,6 +220,7 @@ class _IkanScreenState extends State<IkanScreen> {
     if (konfirmasi != true) return;
 
     await DatabaseHelper.instance.deleteIkan(id);
+    await context.read<AppProvider>().refreshIkan();
     await muatIkan();
   }
 

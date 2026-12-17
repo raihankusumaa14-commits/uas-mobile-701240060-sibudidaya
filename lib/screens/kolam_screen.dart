@@ -49,24 +49,16 @@ class _KolamScreenState extends State<KolamScreen> {
 
     switch (urutan) {
       case 'Volume terkecil':
-        hasil.sort(
-          (a, b) => a.volumeM3.compareTo(b.volumeM3),
-        );
+        hasil.sort((a, b) => a.volumeM3.compareTo(b.volumeM3));
         break;
       case 'Volume terbesar':
-        hasil.sort(
-          (a, b) => b.volumeM3.compareTo(a.volumeM3),
-        );
+        hasil.sort((a, b) => b.volumeM3.compareTo(a.volumeM3));
         break;
       case 'Nama A-Z':
-        hasil.sort(
-          (a, b) => a.nama.compareTo(b.nama),
-        );
+        hasil.sort((a, b) => a.nama.compareTo(b.nama));
         break;
       default:
-        hasil.sort(
-          (a, b) => b.createdAt.compareTo(a.createdAt),
-        );
+        hasil.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     }
 
     return hasil;
@@ -112,8 +104,7 @@ class _KolamScreenState extends State<KolamScreen> {
                   decoration: const InputDecoration(
                     labelText: 'Panjang (meter)',
                   ),
-                  keyboardType:
-                      const TextInputType.numberWithOptions(
+                  keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
                   validator: angkaValid,
@@ -123,8 +114,7 @@ class _KolamScreenState extends State<KolamScreen> {
                   decoration: const InputDecoration(
                     labelText: 'Lebar (meter)',
                   ),
-                  keyboardType:
-                      const TextInputType.numberWithOptions(
+                  keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
                   validator: angkaValid,
@@ -134,8 +124,7 @@ class _KolamScreenState extends State<KolamScreen> {
                   decoration: const InputDecoration(
                     labelText: 'Kedalaman (meter)',
                   ),
-                  keyboardType:
-                      const TextInputType.numberWithOptions(
+                  keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
                   validator: angkaValid,
@@ -246,7 +235,10 @@ class _KolamScreenState extends State<KolamScreen> {
       await DatabaseHelper.instance.deleteKolam(id);
 
       if (!mounted) return;
-      await context.read<AppProvider>().refreshKolam();
+
+      final provider = context.read<AppProvider>();
+      await provider.refreshKolam();
+      await provider.refreshIkan();
     } catch (e) {
       if (!mounted) return;
 
@@ -307,9 +299,7 @@ class _KolamScreenState extends State<KolamScreen> {
                       ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
                       child: Row(
                         children: [
                           Expanded(
@@ -390,9 +380,7 @@ class _KolamScreenState extends State<KolamScreen> {
                             )
                           : daftarKolam.isEmpty
                               ? const Center(
-                                  child: Text(
-                                    'Kolam tidak ditemukan.',
-                                  ),
+                                  child: Text('Kolam tidak ditemukan.'),
                                 )
                               : ListView.builder(
                                   itemCount: daftarKolam.length,
@@ -400,8 +388,7 @@ class _KolamScreenState extends State<KolamScreen> {
                                     final kolam = daftarKolam[index];
 
                                     return Card(
-                                      margin:
-                                          const EdgeInsets.symmetric(
+                                      margin: const EdgeInsets.symmetric(
                                         horizontal: 12,
                                         vertical: 6,
                                       ),

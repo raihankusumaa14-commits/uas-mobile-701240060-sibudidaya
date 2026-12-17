@@ -78,112 +78,131 @@ class _KolamScreenState extends State<KolamScreen> {
     );
 
     final formKey = GlobalKey<FormState>();
+    var isSaving = false;
 
     try {
       await showDialog(
         context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(edit ? 'Ubah Kolam' : 'Tambah Kolam'),
-          content: Form(
-            key: formKey,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextFormField(
-                    controller: nama,
-                    decoration: const InputDecoration(
-                      labelText: 'Nama Kolam',
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (contextDialog, setDialogState) => AlertDialog(
+            title: Text(edit ? 'Ubah Kolam' : 'Tambah Kolam'),
+            content: Form(
+              key: formKey,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextFormField(
+                      controller: nama,
+                      decoration: const InputDecoration(
+                        labelText: 'Nama Kolam',
+                      ),
+                      validator: (v) =>
+                          v == null || v.trim().isEmpty
+                              ? 'Nama kolam wajib diisi'
+                              : null,
                     ),
-                    validator: (v) =>
-                        v == null || v.trim().isEmpty
-                            ? 'Nama kolam wajib diisi'
-                            : null,
-                  ),
-                  TextFormField(
-                    controller: panjang,
-                    decoration: const InputDecoration(
-                      labelText: 'Panjang (meter)',
+                    TextFormField(
+                      controller: panjang,
+                      decoration: const InputDecoration(
+                        labelText: 'Panjang (meter)',
+                      ),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      validator: angkaValid,
                     ),
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
+                    TextFormField(
+                      controller: lebar,
+                      decoration: const InputDecoration(
+                        labelText: 'Lebar (meter)',
+                      ),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      validator: angkaValid,
                     ),
-                    validator: angkaValid,
-                  ),
-                  TextFormField(
-                    controller: lebar,
-                    decoration: const InputDecoration(
-                      labelText: 'Lebar (meter)',
+                    TextFormField(
+                      controller: kedalaman,
+                      decoration: const InputDecoration(
+                        labelText: 'Kedalaman (meter)',
+                      ),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      validator: angkaValid,
                     ),
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    validator: angkaValid,
-                  ),
-                  TextFormField(
-                    controller: kedalaman,
-                    decoration: const InputDecoration(
-                      labelText: 'Kedalaman (meter)',
-                    ),
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    validator: angkaValid,
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
+            actions: [
+              TextButton(
+                onPressed: isSaving
+                    ? null
+                    : () => Navigator.pop(dialogContext),
+                child: const Text('Batal'),
+              ),
+              ElevatedButton(
+                onPressed: isSaving
+                    ? null
+                    : () async {
+                        if (!formKey.currentState!.validate()) return;
+
+                        setDialogState(() => isSaving = true);
+
+                        final data = KolamModel(
+                          id: kolam?.id,
+                          nama: nama.text.trim(),
+                          panjang: double.parse(
+                            panjang.text.trim().replaceAll(',', '.'),
+                          ),
+                          lebar: double.parse(
+                            lebar.text.trim().replaceAll(',', '.'),
+                          ),
+                          kedalaman: double.parse(
+                            kedalaman.text.trim().replaceAll(',', '.'),
+                          ),
+                          createdAt: kolam?.createdAt,
+                        );
+
+                        try {
+                          if (edit) {
+                            await DatabaseHelper.instance.updateKolam(data);
+                          } else {
+                            await DatabaseHelper.instance.insertKolam(data);
+                          }
+
+                          if (!mounted || !dialogContext.mounted) return;
+
+                          await context.read<AppProvider>().refreshKolam();
+
+                          if (!dialogContext.mounted) return;
+                          Navigator.pop(dialogContext);
+                        } catch (e) {
+                          if (!dialogContext.mounted) return;
+
+                          setDialogState(() => isSaving = false);
+
+                          ScaffoldMessenger.of(dialogContext).showSnackBar(
+                            SnackBar(
+                              content: Text('Gagal menyimpan kolam: $e'),
+                            ),
+                          );
+                        }
+                      },
+                child: isSaving
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                        ),
+                      )
+                    : Text(edit ? 'Simpan Perubahan' : 'Simpan'),
+              ),
+            ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Batal'),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                if (!formKey.currentState!.validate()) return;
-
-                final data = KolamModel(
-                  id: kolam?.id,
-                  nama: nama.text.trim(),
-                  panjang: double.parse(
-                    panjang.text.trim().replaceAll(',', '.'),
-                  ),
-                  lebar: double.parse(
-                    lebar.text.trim().replaceAll(',', '.'),
-                  ),
-                  kedalaman: double.parse(
-                    kedalaman.text.trim().replaceAll(',', '.'),
-                  ),
-                  createdAt: kolam?.createdAt,
-                );
-
-                try {
-                  if (edit) {
-                    await DatabaseHelper.instance.updateKolam(data);
-                  } else {
-                    await DatabaseHelper.instance.insertKolam(data);
-                  }
-
-                  if (!mounted || !dialogContext.mounted) return;
-
-                  await context.read<AppProvider>().refreshKolam();
-
-                  if (!dialogContext.mounted) return;
-                  Navigator.pop(dialogContext);
-                } catch (e) {
-                  if (!dialogContext.mounted) return;
-
-                  ScaffoldMessenger.of(dialogContext).showSnackBar(
-                    SnackBar(
-                      content: Text('Gagal menyimpan kolam: $e'),
-                    ),
-                  );
-                }
-              },
-              child: Text(edit ? 'Simpan Perubahan' : 'Simpan'),
-            ),
-          ],
         ),
       );
     } finally {

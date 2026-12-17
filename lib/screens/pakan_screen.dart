@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
 import '../models/pakan_model.dart';
 import '../services/database_helper.dart';
+import '../providers/app_provider.dart';
 
 class PakanScreen extends StatefulWidget {
   const PakanScreen({super.key});
@@ -11,33 +14,49 @@ class PakanScreen extends StatefulWidget {
 
 class _PakanScreenState extends State<PakanScreen> {
   List<PakanModel> daftarPakan = [];
-  List<Map<String, dynamic>> daftarKolam = [];
   bool loading = true;
+  String? errorMessage;
 
   @override
   void initState() {
     super.initState();
-    muatData();
+    muatPakan();
   }
 
-  Future<void> muatData() async {
-    final db = await DatabaseHelper.instance.database;
-    final pakan = await DatabaseHelper.instance.getAllPakan();
-    final kolam = await db.query('kolam');
-
-    if (!mounted) return;
-
+  Future<void> muatPakan() async {
     setState(() {
-      daftarPakan = pakan;
-      daftarKolam = kolam;
-      loading = false;
+      loading = true;
+      errorMessage = null;
     });
+
+    try {
+      final pakan = await DatabaseHelper.instance.getAllPakan();
+
+      if (!mounted) return;
+
+      setState(() {
+        daftarPakan = pakan;
+        loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        errorMessage = 'Gagal memuat data pakan: $e';
+        loading = false;
+      });
+    }
   }
 
   Future<void> tambahPakan() async {
+    final provider = context.read<AppProvider>();
+    final daftarKolam = provider.kolamList;
+
     if (daftarKolam.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Tambahkan kolam terlebih dahulu')),
+        const SnackBar(
+          content: Text('Tambahkan kolam terlebih dahulu'),
+        ),
       );
       return;
     }
@@ -45,7 +64,8 @@ class _PakanScreenState extends State<PakanScreen> {
     final jenis = TextEditingController();
     final jumlah = TextEditingController();
     final keterangan = TextEditingController();
-    int kolamId = daftarKolam.first['id'] as int;
+
+    int kolamId = daftarKolam.first.id!;
     String satuan = 'gram';
     DateTime tanggal = DateTime.now();
     final formKey = GlobalKey<FormState>();
@@ -67,31 +87,37 @@ class _PakanScreenState extends State<PakanScreen> {
                       labelText: 'Jenis pakan',
                       hintText: 'Contoh: Pelet',
                     ),
-                    validator: (v) => v == null || v.trim().isEmpty
-                        ? 'Jenis pakan wajib diisi'
-                        : null,
+                    validator: (v) =>
+                        v == null || v.trim().isEmpty
+                            ? 'Jenis pakan wajib diisi'
+                            : null,
                   ),
                   TextFormField(
                     controller: jumlah,
                     decoration: const InputDecoration(
                       labelText: 'Jumlah pakan',
                     ),
-                    keyboardType: const TextInputType.numberWithOptions(
+                    keyboardType:
+                        const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
                     validator: (v) {
                       final n = double.tryParse(
                         (v ?? '').replaceAll(',', '.'),
                       );
+
                       if (n == null || n <= 0) {
                         return 'Masukkan jumlah yang benar';
                       }
+
                       return null;
                     },
                   ),
                   DropdownButtonFormField<String>(
                     value: satuan,
-                    decoration: const InputDecoration(labelText: 'Satuan'),
+                    decoration: const InputDecoration(
+                      labelText: 'Satuan',
+                    ),
                     items: const [
                       DropdownMenuItem(
                         value: 'gram',
@@ -110,11 +136,13 @@ class _PakanScreenState extends State<PakanScreen> {
                   ),
                   DropdownButtonFormField<int>(
                     value: kolamId,
-                    decoration: const InputDecoration(labelText: 'Pilih kolam'),
+                    decoration: const InputDecoration(
+                      labelText: 'Pilih kolam',
+                    ),
                     items: daftarKolam.map((kolam) {
                       return DropdownMenuItem<int>(
-                        value: kolam['id'] as int,
-                        child: Text(kolam['nama'] as String),
+                        value: kolam.id,
+                        child: Text(kolam.nama),
                       );
                     }).toList(),
                     onChanged: (value) {
@@ -137,6 +165,7 @@ class _PakanScreenState extends State<PakanScreen> {
                         firstDate: DateTime(2000),
                         lastDate: DateTime.now(),
                       );
+
                       if (picked != null) {
                         setDialogState(() => tanggal = picked);
                       }
@@ -177,7 +206,8 @@ class _PakanScreenState extends State<PakanScreen> {
                 if (dialogContext.mounted) {
                   Navigator.pop(dialogContext);
                 }
-                await muatData();
+
+                await muatPakan();
               },
               child: const Text('Simpan'),
             ),
@@ -192,17 +222,42 @@ class _PakanScreenState extends State<PakanScreen> {
   }
 
   Future<void> hapusPakan(int id) async {
+    final konfirmasi = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Hapus Catatan Pakan?'),
+        content: const Text(
+          'Catatan pakan yang dihapus tidak dapat dikembalikan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+
+    if (konfirmasi != true) return;
+
     await DatabaseHelper.instance.deletePakan(id);
-    await muatData();
+    await muatPakan();
   }
 
-  String namaKolam(int id) {
-    final hasil = daftarKolam.where((k) => k['id'] == id);
-    return hasil.isEmpty ? 'Kolam tidak ditemukan' : hasil.first['nama'];
+  String namaKolam(int id, AppProvider provider) {
+    final hasil = provider.kolamList.where((k) => k.id == id);
+
+    return hasil.isEmpty ? 'Kolam tidak ditemukan' : hasil.first.nama;
   }
 
   @override
   Widget build(BuildContext context) {
+    final provider = context.watch<AppProvider>();
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Pencatatan Pakan'),
@@ -211,42 +266,57 @@ class _PakanScreenState extends State<PakanScreen> {
       ),
       body: loading
           ? const Center(child: CircularProgressIndicator())
-          : daftarPakan.isEmpty
-              ? const Center(child: Text('Belum ada catatan pakan.'))
-              : ListView.builder(
-                  itemCount: daftarPakan.length,
-                  itemBuilder: (context, index) {
-                    final pakan = daftarPakan[index];
+          : errorMessage != null
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(errorMessage!),
+                      ElevatedButton(
+                        onPressed: muatPakan,
+                        child: const Text('Coba Lagi'),
+                      ),
+                    ],
+                  ),
+                )
+              : daftarPakan.isEmpty
+                  ? const Center(
+                      child: Text('Belum ada catatan pakan.'),
+                    )
+                  : ListView.builder(
+                      itemCount: daftarPakan.length,
+                      itemBuilder: (context, index) {
+                        final pakan = daftarPakan[index];
 
-                    return Card(
-                      margin: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      child: ListTile(
-                        leading: const CircleAvatar(
-                          child: Icon(Icons.restaurant),
-                        ),
-                        title: Text(pakan.jenisPakan),
-                        subtitle: Text(
-                          '${pakan.jumlah} ${pakan.satuan}\n'
-                          'Kolam: ${namaKolam(pakan.kolamId)}\n'
-                          'Tanggal: ${pakan.tanggal.day}/'
-                          '${pakan.tanggal.month}/'
-                          '${pakan.tanggal.year}',
-                        ),
-                        isThreeLine: true,
-                        trailing: IconButton(
-                          icon: const Icon(
-                            Icons.delete,
-                            color: Colors.red,
+                        return Card(
+                          margin: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
                           ),
-                          onPressed: () => hapusPakan(pakan.id!),
-                        ),
-                      ),
-                    );
-                  },
-                ),
+                          child: ListTile(
+                            leading: const CircleAvatar(
+                              child: Icon(Icons.restaurant),
+                            ),
+                            title: Text(pakan.jenisPakan),
+                            subtitle: Text(
+                              '${pakan.jumlah} ${pakan.satuan}\n'
+                              'Kolam: ${namaKolam(pakan.kolamId, provider)}\n'
+                              'Tanggal: ${pakan.tanggal.day}/'
+                              '${pakan.tanggal.month}/'
+                              '${pakan.tanggal.year}',
+                            ),
+                            isThreeLine: true,
+                            trailing: IconButton(
+                              icon: const Icon(
+                                Icons.delete,
+                                color: Colors.red,
+                              ),
+                              onPressed: () => hapusPakan(pakan.id!),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
       floatingActionButton: FloatingActionButton(
         onPressed: tambahPakan,
         child: const Icon(Icons.add),

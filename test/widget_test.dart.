@@ -1,0 +1,15 @@
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sibudidaya/main.dart';
+
+void main() {
+  testWidgets('SiBudidaya menampilkan halaman utama', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const SiBudidayaApp());
+
+    expect(find.text('SiBudidaya'), findsOneWidget);
+    expect(find.text('Beranda'), findsOneWidget);
+    expect(find.text('Kolam'), findsOneWidget);
+  });
+}

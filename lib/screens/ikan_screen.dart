@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -117,150 +116,152 @@ class _IkanScreenState extends State<IkanScreen> {
 
     final formKey = GlobalKey<FormState>();
 
-    await showDialog(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: Text(
-            edit ? 'Edit Data Ikan' : 'Tambah Data Ikan',
-          ),
-          content: Form(
-            key: formKey,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextFormField(
-                    controller: nama,
-                    decoration: const InputDecoration(
-                      labelText: 'Jenis ikan',
-                      hintText: 'Contoh: Lele, Nila, Patin',
+    try {
+      await showDialog(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: Text(
+              edit ? 'Edit Data Ikan' : 'Tambah Data Ikan',
+            ),
+            content: Form(
+              key: formKey,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextFormField(
+                      controller: nama,
+                      decoration: const InputDecoration(
+                        labelText: 'Jenis ikan',
+                        hintText: 'Contoh: Lele, Nila, Patin',
+                      ),
+                      validator: (value) {
+                        if (value == null || value.trim().isEmpty) {
+                          return 'Jenis ikan wajib diisi';
+                        }
+                        return null;
+                      },
                     ),
-                    validator: (value) {
-                      if (value == null || value.trim().isEmpty) {
-                        return 'Jenis ikan wajib diisi';
-                      }
-                      return null;
-                    },
-                  ),
-                  TextFormField(
-                    controller: jumlah,
-                    decoration: const InputDecoration(
-                      labelText: 'Jumlah bibit (ekor)',
-                    ),
-                    keyboardType: TextInputType.number,
-                    validator: (value) {
-                      final angka = int.tryParse(
-                        (value ?? '').trim(),
-                      );
+                    TextFormField(
+                      controller: jumlah,
+                      decoration: const InputDecoration(
+                        labelText: 'Jumlah bibit (ekor)',
+                      ),
+                      keyboardType: TextInputType.number,
+                      validator: (value) {
+                        final angka = int.tryParse(
+                          (value ?? '').trim(),
+                        );
 
-                      if (angka == null || angka <= 0) {
-                        return 'Masukkan jumlah lebih dari 0';
-                      }
+                        if (angka == null || angka <= 0) {
+                          return 'Masukkan jumlah lebih dari 0';
+                        }
 
-                      return null;
-                    },
-                  ),
-                  DropdownButtonFormField<int>(
-                    value: kolamId,
-                    decoration: const InputDecoration(
-                      labelText: 'Pilih kolam',
+                        return null;
+                      },
                     ),
-                    items: daftarKolam.map((kolam) {
-                      return DropdownMenuItem<int>(
-                        value: kolam.id,
-                        child: Text(kolam.nama),
-                      );
-                    }).toList(),
-                    onChanged: (value) {
-                      if (value != null) {
-                        setDialogState(() => kolamId = value);
-                      }
-                    },
-                  ),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Tanggal tebar'),
-                    subtitle: Text(
-                      '${tanggal.day}/${tanggal.month}/${tanggal.year}',
+                    DropdownButtonFormField<int>(
+                      initialValue: kolamId,
+                      decoration: const InputDecoration(
+                        labelText: 'Pilih kolam',
+                      ),
+                      items: daftarKolam.map((kolam) {
+                        return DropdownMenuItem<int>(
+                          value: kolam.id,
+                          child: Text(kolam.nama),
+                        );
+                      }).toList(),
+                      onChanged: (value) {
+                        if (value != null) {
+                          setDialogState(() => kolamId = value);
+                        }
+                      },
                     ),
-                    trailing: const Icon(Icons.calendar_month),
-                    onTap: () async {
-                      final picked = await showDatePicker(
-                        context: context,
-                        initialDate: tanggal,
-                        firstDate: DateTime(2000),
-                        lastDate: DateTime.now(),
-                      );
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Tanggal tebar'),
+                      subtitle: Text(
+                        '${tanggal.day}/${tanggal.month}/${tanggal.year}',
+                      ),
+                      trailing: const Icon(Icons.calendar_month),
+                      onTap: () async {
+                        final picked = await showDatePicker(
+                          context: context,
+                          initialDate: tanggal,
+                          firstDate: DateTime(2000),
+                          lastDate: DateTime.now(),
+                        );
 
-                      if (picked != null) {
-                        setDialogState(() => tanggal = picked);
-                      }
-                    },
-                  ),
-                  TextFormField(
-                    controller: keterangan,
-                    decoration: const InputDecoration(
-                      labelText: 'Keterangan (opsional)',
+                        if (picked != null) {
+                          setDialogState(() => tanggal = picked);
+                        }
+                      },
                     ),
-                    maxLines: 2,
-                  ),
-                ],
+                    TextFormField(
+                      controller: keterangan,
+                      decoration: const InputDecoration(
+                        labelText: 'Keterangan (opsional)',
+                      ),
+                      maxLines: 2,
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Batal'),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                if (!formKey.currentState!.validate()) return;
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Batal'),
+              ),
+              ElevatedButton(
+                onPressed: () async {
+                  if (!formKey.currentState!.validate()) return;
 
-                final data = IkanModel(
-                  id: ikan?.id,
-                  kolamId: kolamId,
-                  namaIkan: nama.text.trim(),
-                  jumlah: int.parse(jumlah.text.trim()),
-                  tanggalTebar: tanggal,
-                  keterangan: keterangan.text.trim(),
-                );
-
-                try {
-                  if (edit) {
-                    await DatabaseHelper.instance.updateIkan(data);
-                  } else {
-                    await DatabaseHelper.instance.insertIkan(data);
-                  }
-
-                  await context.read<AppProvider>().refreshIkan();
-
-                  if (!dialogContext.mounted) return;
-
-                  Navigator.pop(dialogContext);
-                } catch (e) {
-                  if (!dialogContext.mounted) return;
-
-                  ScaffoldMessenger.of(dialogContext).showSnackBar(
-                    SnackBar(
-                      content: Text('Gagal menyimpan data ikan: $e'),
-                    ),
+                  final data = IkanModel(
+                    id: ikan?.id,
+                    kolamId: kolamId,
+                    namaIkan: nama.text.trim(),
+                    jumlah: int.parse(jumlah.text.trim()),
+                    tanggalTebar: tanggal,
+                    keterangan: keterangan.text.trim(),
                   );
-                }
-              },
-              child: Text(
-                edit ? 'Simpan Perubahan' : 'Simpan',
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
 
-    nama.dispose();
-    jumlah.dispose();
-    keterangan.dispose();
+                  try {
+                    if (edit) {
+                      await DatabaseHelper.instance.updateIkan(data);
+                    } else {
+                      await DatabaseHelper.instance.insertIkan(data);
+                    }
+
+                    await provider.refreshIkan();
+
+                    if (!dialogContext.mounted) return;
+
+                    Navigator.pop(dialogContext);
+                  } catch (e) {
+                    if (!dialogContext.mounted) return;
+
+                    ScaffoldMessenger.of(dialogContext).showSnackBar(
+                      SnackBar(
+                        content: Text('Gagal menyimpan data ikan: $e'),
+                      ),
+                    );
+                  }
+                },
+                child: Text(
+                  edit ? 'Simpan Perubahan' : 'Simpan',
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    } finally {
+      nama.dispose();
+      jumlah.dispose();
+      keterangan.dispose();
+    }
   }
 
   Future<void> hapusIkan(int id) async {
@@ -394,7 +395,7 @@ class _IkanScreenState extends State<IkanScreen> {
                         children: [
                           Expanded(
                             child: DropdownButtonFormField<int?>(
-                              value: filterKolamId,
+                              initialValue: filterKolamId,
                               decoration: const InputDecoration(
                                 labelText: 'Filter kolam',
                                 border: OutlineInputBorder(),
@@ -419,7 +420,7 @@ class _IkanScreenState extends State<IkanScreen> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: DropdownButtonFormField<String>(
-                              value: urutan,
+                              initialValue: urutan,
                               decoration: const InputDecoration(
                                 labelText: 'Urutkan',
                                 border: OutlineInputBorder(),

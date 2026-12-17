@@ -229,4 +229,39 @@ class DatabaseHelper {
       whereArgs: [id],
     );
   }
+    // ==================== DATA KUALITAS AIR ====================
+
+  Future<int> insertKualitasAir(KualitasAirModel data) async {
+    final db = await database;
+    return await db.insert('kualitas_air', data.toMap());
+  }
+
+  Future<List<KualitasAirModel>> getAllKualitasAir() async {
+    final db = await database;
+    final result = await db.query(
+      'kualitas_air',
+      orderBy: 'id DESC',
+    );
+
+    return result.map((e) => KualitasAirModel.fromMap(e)).toList();
+  }
+
+  Future<int> updateKualitasAir(KualitasAirModel data) async {
+    final db = await database;
+    return await db.update(
+      'kualitas_air',
+      data.toMap(),
+      where: 'id = ?',
+      whereArgs: [data.id],
+    );
+  }
+
+  Future<int> deleteKualitasAir(int id) async {
+    final db = await database;
+    return await db.delete(
+      'kualitas_air',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
 }

@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -13,14 +14,62 @@ class KolamScreen extends StatefulWidget {
 }
 
 class _KolamScreenState extends State<KolamScreen> {
+  String kataKunci = '';
+  String filterUkuran = 'Semua';
+  String urutan = 'Terbaru';
+
   @override
   void initState() {
     super.initState();
+
     Future.microtask(() {
       if (mounted) {
         context.read<AppProvider>().loadKolam();
       }
     });
+  }
+
+  List<KolamModel> getDataTerfilter(List<KolamModel> data) {
+    final hasil = data.where((kolam) {
+      final cocokNama = kolam.nama
+          .toLowerCase()
+          .contains(kataKunci.toLowerCase());
+
+      final volume = kolam.volumeM3;
+
+      final cocokUkuran = switch (filterUkuran) {
+        'Kecil' => volume < 5,
+        'Sedang' => volume >= 5 && volume <= 20,
+        'Besar' => volume > 20,
+        _ => true,
+      };
+
+      return cocokNama && cocokUkuran;
+    }).toList();
+
+    switch (urutan) {
+      case 'Volume terkecil':
+        hasil.sort(
+          (a, b) => a.volumeM3.compareTo(b.volumeM3),
+        );
+        break;
+      case 'Volume terbesar':
+        hasil.sort(
+          (a, b) => b.volumeM3.compareTo(a.volumeM3),
+        );
+        break;
+      case 'Nama A-Z':
+        hasil.sort(
+          (a, b) => a.nama.compareTo(b.nama),
+        );
+        break;
+      default:
+        hasil.sort(
+          (a, b) => b.createdAt.compareTo(a.createdAt),
+        );
+    }
+
+    return hasil;
   }
 
   Future<void> tambahKolam({KolamModel? kolam}) async {
@@ -63,7 +112,10 @@ class _KolamScreenState extends State<KolamScreen> {
                   decoration: const InputDecoration(
                     labelText: 'Panjang (meter)',
                   ),
-                  keyboardType: TextInputType.number,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   validator: angkaValid,
                 ),
                 TextFormField(
@@ -71,7 +123,10 @@ class _KolamScreenState extends State<KolamScreen> {
                   decoration: const InputDecoration(
                     labelText: 'Lebar (meter)',
                   ),
-                  keyboardType: TextInputType.number,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   validator: angkaValid,
                 ),
                 TextFormField(
@@ -79,7 +134,10 @@ class _KolamScreenState extends State<KolamScreen> {
                   decoration: const InputDecoration(
                     labelText: 'Kedalaman (meter)',
                   ),
-                  keyboardType: TextInputType.number,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   validator: angkaValid,
                 ),
               ],
@@ -99,13 +157,13 @@ class _KolamScreenState extends State<KolamScreen> {
                 id: kolam?.id,
                 nama: nama.text.trim(),
                 panjang: double.parse(
-                  panjang.text.replaceAll(',', '.'),
+                  panjang.text.trim().replaceAll(',', '.'),
                 ),
                 lebar: double.parse(
-                  lebar.text.replaceAll(',', '.'),
+                  lebar.text.trim().replaceAll(',', '.'),
                 ),
                 kedalaman: double.parse(
-                  kedalaman.text.replaceAll(',', '.'),
+                  kedalaman.text.trim().replaceAll(',', '.'),
                 ),
                 createdAt: kolam?.createdAt,
               );
@@ -123,8 +181,11 @@ class _KolamScreenState extends State<KolamScreen> {
                 Navigator.pop(dialogContext);
               } catch (e) {
                 if (!dialogContext.mounted) return;
+
                 ScaffoldMessenger.of(dialogContext).showSnackBar(
-                  SnackBar(content: Text('Gagal menyimpan kolam: $e')),
+                  SnackBar(
+                    content: Text('Gagal menyimpan kolam: $e'),
+                  ),
                 );
               }
             },
@@ -142,10 +203,10 @@ class _KolamScreenState extends State<KolamScreen> {
 
   String? angkaValid(String? value) {
     final angka = double.tryParse(
-      (value ?? '').replaceAll(',', '.'),
+      (value ?? '').trim().replaceAll(',', '.'),
     );
 
-    if (angka == null || angka <= 0) {
+    if (angka == null || !angka.isFinite || angka <= 0) {
       return 'Masukkan angka lebih dari 0';
     }
 
@@ -183,9 +244,12 @@ class _KolamScreenState extends State<KolamScreen> {
 
     try {
       await DatabaseHelper.instance.deleteKolam(id);
+
+      if (!mounted) return;
       await context.read<AppProvider>().refreshKolam();
     } catch (e) {
       if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Gagal menghapus kolam: $e')),
       );
@@ -195,6 +259,7 @@ class _KolamScreenState extends State<KolamScreen> {
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<AppProvider>();
+    final daftarKolam = getDataTerfilter(provider.kolamList);
 
     return Scaffold(
       appBar: AppBar(
@@ -218,59 +283,169 @@ class _KolamScreenState extends State<KolamScreen> {
                     ],
                   ),
                 )
-              : provider.kolamList.isEmpty
-                  ? const Center(
-                      child: Text(
-                        'Belum ada data kolam. Tambahkan kolam.',
-                      ),
-                    )
-                  : ListView.builder(
-                      itemCount: provider.kolamList.length,
-                      itemBuilder: (context, index) {
-                        final kolam = provider.kolamList[index];
-
-                        return Card(
-                          margin: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
-                          ),
-                          child: ListTile(
-                            leading: const CircleAvatar(
-                              child: Icon(Icons.water),
-                            ),
-                            title: Text(kolam.nama),
-                            subtitle: Text(
-                              '${kolam.panjang} × ${kolam.lebar} × '
-                              '${kolam.kedalaman} m\n'
-                              'Volume: '
-                              '${kolam.volumeM3.toStringAsFixed(2)} m³',
-                            ),
-                            isThreeLine: true,
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                IconButton(
-                                  icon: const Icon(
-                                    Icons.edit,
-                                    color: Colors.blue,
-                                  ),
-                                  onPressed: () =>
-                                      tambahKolam(kolam: kolam),
+              : Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: TextField(
+                        decoration: InputDecoration(
+                          hintText: 'Cari nama kolam...',
+                          prefixIcon: const Icon(Icons.search),
+                          suffixIcon: kataKunci.isEmpty
+                              ? null
+                              : IconButton(
+                                  icon: const Icon(Icons.clear),
+                                  onPressed: () {
+                                    setState(() => kataKunci = '');
+                                  },
                                 ),
-                                IconButton(
-                                  icon: const Icon(
-                                    Icons.delete,
-                                    color: Colors.red,
-                                  ),
-                                  onPressed: () =>
-                                      hapusKolam(kolam.id!),
+                          border: const OutlineInputBorder(),
+                        ),
+                        onChanged: (value) {
+                          setState(() => kataKunci = value);
+                        },
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: DropdownButtonFormField<String>(
+                              value: filterUkuran,
+                              decoration: const InputDecoration(
+                                labelText: 'Ukuran',
+                                border: OutlineInputBorder(),
+                              ),
+                              items: const [
+                                DropdownMenuItem(
+                                  value: 'Semua',
+                                  child: Text('Semua'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'Kecil',
+                                  child: Text('Kecil (<5 m³)'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'Sedang',
+                                  child: Text('Sedang (5–20 m³)'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'Besar',
+                                  child: Text('Besar (>20 m³)'),
                                 ),
                               ],
+                              onChanged: (value) {
+                                if (value != null) {
+                                  setState(() => filterUkuran = value);
+                                }
+                              },
                             ),
                           ),
-                        );
-                      },
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: DropdownButtonFormField<String>(
+                              value: urutan,
+                              decoration: const InputDecoration(
+                                labelText: 'Urutkan',
+                                border: OutlineInputBorder(),
+                              ),
+                              items: const [
+                                DropdownMenuItem(
+                                  value: 'Terbaru',
+                                  child: Text('Terbaru'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'Volume terkecil',
+                                  child: Text('Volume terkecil'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'Volume terbesar',
+                                  child: Text('Volume terbesar'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'Nama A-Z',
+                                  child: Text('Nama A-Z'),
+                                ),
+                              ],
+                              onChanged: (value) {
+                                if (value != null) {
+                                  setState(() => urutan = value);
+                                }
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: provider.kolamList.isEmpty
+                          ? const Center(
+                              child: Text(
+                                'Belum ada data kolam. Tambahkan kolam.',
+                              ),
+                            )
+                          : daftarKolam.isEmpty
+                              ? const Center(
+                                  child: Text(
+                                    'Kolam tidak ditemukan.',
+                                  ),
+                                )
+                              : ListView.builder(
+                                  itemCount: daftarKolam.length,
+                                  itemBuilder: (context, index) {
+                                    final kolam = daftarKolam[index];
+
+                                    return Card(
+                                      margin:
+                                          const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 6,
+                                      ),
+                                      child: ListTile(
+                                        leading: const CircleAvatar(
+                                          child: Icon(Icons.water),
+                                        ),
+                                        title: Text(kolam.nama),
+                                        subtitle: Text(
+                                          '${kolam.panjang} × '
+                                          '${kolam.lebar} × '
+                                          '${kolam.kedalaman} m\n'
+                                          'Volume: '
+                                          '${kolam.volumeM3.toStringAsFixed(2)} m³',
+                                        ),
+                                        isThreeLine: true,
+                                        trailing: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            IconButton(
+                                              icon: const Icon(
+                                                Icons.edit,
+                                                color: Colors.blue,
+                                              ),
+                                              onPressed: () =>
+                                                  tambahKolam(kolam: kolam),
+                                            ),
+                                            IconButton(
+                                              icon: const Icon(
+                                                Icons.delete,
+                                                color: Colors.red,
+                                              ),
+                                              onPressed: () =>
+                                                  hapusKolam(kolam.id!),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                    ),
+                  ],
+                ),
       floatingActionButton: FloatingActionButton(
         onPressed: () => tambahKolam(),
         child: const Icon(Icons.add),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../models/ikan_model.dart';
 import '../models/pertumbuhan_model.dart';
 import '../services/database_helper.dart';
 import '../providers/app_provider.dart';
@@ -73,15 +74,12 @@ class _PertumbuhanScreenState extends State<PertumbuhanScreen> {
     }
   }
 
-  String namaIkan(
-    int id,
-    List<Map<String, dynamic>> daftarIkan,
-  ) {
-    final hasil = daftarIkan.where((ikan) => ikan['id'] == id);
+  String namaIkan(int id, List<IkanModel> daftarIkan) {
+    final hasil = daftarIkan.where((ikan) => ikan.id == id);
 
     return hasil.isEmpty
         ? 'Ikan tidak ditemukan'
-        : hasil.first['nama_ikan'] as String;
+        : hasil.first.namaIkan;
   }
 
   List<PertumbuhanModel> get dataTerfilter {
@@ -147,7 +145,7 @@ class _PertumbuhanScreenState extends State<PertumbuhanScreen> {
       text: data?.keterangan ?? '',
     );
 
-    int ikanId = data?.ikanId ?? daftarIkan.first['id'] as int;
+    int ikanId = data?.ikanId ?? daftarIkan.first.id!;
     DateTime tanggal = data?.tanggal ?? DateTime.now();
 
     final formKey = GlobalKey<FormState>();
@@ -174,8 +172,8 @@ class _PertumbuhanScreenState extends State<PertumbuhanScreen> {
                     ),
                     items: daftarIkan.map((ikan) {
                       return DropdownMenuItem<int>(
-                        value: ikan['id'] as int,
-                        child: Text(ikan['nama_ikan'] as String),
+                        value: ikan.id!,
+                        child: Text(ikan.namaIkan),
                       );
                     }).toList(),
                     onChanged: (value) {
@@ -299,18 +297,20 @@ class _PertumbuhanScreenState extends State<PertumbuhanScreen> {
   Future<void> hapusPertumbuhan(int id) async {
     final konfirmasi = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('Hapus Catatan'),
         content: const Text(
           'Yakin ingin menghapus catatan pertumbuhan ini?',
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: () =>
+                Navigator.pop(dialogContext, false),
             child: const Text('Batal'),
           ),
           ElevatedButton(
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: () =>
+                Navigator.pop(dialogContext, true),
             child: const Text('Hapus'),
           ),
         ],
@@ -452,7 +452,9 @@ class _PertumbuhanScreenState extends State<PertumbuhanScreen> {
                           Text(provider.ikanErrorMessage!),
                           ElevatedButton(
                             onPressed: () async {
-                              await context.read<AppProvider>().loadIkan();
+                              await context
+                                  .read<AppProvider>()
+                                  .loadIkan();
                             },
                             child: const Text('Coba Lagi'),
                           ),
@@ -505,10 +507,8 @@ class _PertumbuhanScreenState extends State<PertumbuhanScreen> {
                               ),
                               ...daftarIkan.map((ikan) {
                                 return DropdownMenuItem<int?>(
-                                  value: ikan['id'] as int,
-                                  child: Text(
-                                    ikan['nama_ikan'] as String,
-                                  ),
+                                  value: ikan.id!,
+                                  child: Text(ikan.namaIkan),
                                 );
                               }),
                             ],

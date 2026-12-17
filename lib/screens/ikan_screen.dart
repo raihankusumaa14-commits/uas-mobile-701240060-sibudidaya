@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -21,6 +22,8 @@ class _IkanScreenState extends State<IkanScreen> {
       TextEditingController();
 
   String kataKunci = '';
+  int? filterKolamId;
+  String urutan = 'Terbaru';
 
   @override
   void initState() {
@@ -28,7 +31,11 @@ class _IkanScreenState extends State<IkanScreen> {
 
     Future.microtask(() async {
       if (!mounted) return;
+
+      await context.read<AppProvider>().loadKolam();
       await context.read<AppProvider>().loadIkan();
+
+      if (!mounted) return;
       await muatIkan();
     });
   }
@@ -40,18 +47,20 @@ class _IkanScreenState extends State<IkanScreen> {
   }
 
   Future<void> muatIkan() async {
+    if (!mounted) return;
+
     setState(() {
       loading = true;
       errorMessage = null;
     });
 
     try {
-      final ikan = await DatabaseHelper.instance.getAllIkan();
+      final hasil = await DatabaseHelper.instance.getAllIkan();
 
       if (!mounted) return;
 
       setState(() {
-        daftarIkan = ikan;
+        daftarIkan = hasil;
         loading = false;
       });
     } catch (e) {
@@ -64,7 +73,47 @@ class _IkanScreenState extends State<IkanScreen> {
     }
   }
 
-  Future<void> tambahIkan() async {
+  List<IkanModel> getDataTerfilter(AppProvider provider) {
+    final hasil = daftarIkan.where((ikan) {
+      final namaIkan = ikan.namaIkan.toLowerCase();
+      final hasilKolam = provider.kolamList
+          .where((k) => k.id == ikan.kolamId);
+
+      final namaKolam = hasilKolam.isEmpty
+          ? 'kolam tidak ditemukan'
+          : hasilKolam.first.nama.toLowerCase();
+
+      final kata = kataKunci.toLowerCase();
+
+      final cocokPencarian =
+          namaIkan.contains(kata) || namaKolam.contains(kata);
+
+      final cocokKolam =
+          filterKolamId == null || ikan.kolamId == filterKolamId;
+
+      return cocokPencarian && cocokKolam;
+    }).toList();
+
+    switch (urutan) {
+      case 'Jumlah terbanyak':
+        hasil.sort((a, b) => b.jumlah.compareTo(a.jumlah));
+        break;
+      case 'Jumlah tersedikit':
+        hasil.sort((a, b) => a.jumlah.compareTo(b.jumlah));
+        break;
+      case 'Nama A-Z':
+        hasil.sort((a, b) => a.namaIkan.compareTo(b.namaIkan));
+        break;
+      default:
+        hasil.sort(
+          (a, b) => b.tanggalTebar.compareTo(a.tanggalTebar),
+        );
+    }
+
+    return hasil;
+  }
+
+  Future<void> bukaForm({IkanModel? ikan}) async {
     final provider = context.read<AppProvider>();
     final daftarKolam = provider.kolamList;
 
@@ -77,19 +126,28 @@ class _IkanScreenState extends State<IkanScreen> {
       return;
     }
 
-    final nama = TextEditingController();
-    final jumlah = TextEditingController();
-    final keterangan = TextEditingController();
+    final edit = ikan != null;
 
-    int kolamId = daftarKolam.first.id!;
-    DateTime tanggal = DateTime.now();
+    final nama = TextEditingController(
+      text: ikan?.namaIkan ?? '',
+    );
+    final jumlah = TextEditingController(
+      text: ikan?.jumlah.toString() ?? '',
+    );
+    final keterangan = TextEditingController(
+      text: ikan?.keterangan ?? '',
+    );
+
+    int kolamId = ikan?.kolamId ?? daftarKolam.first.id!;
+    DateTime tanggal = ikan?.tanggalTebar ?? DateTime.now();
+
     final formKey = GlobalKey<FormState>();
 
     await showDialog(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Tambah Data Ikan'),
+          title: Text(edit ? 'Edit Data Ikan' : 'Tambah Data Ikan'),
           content: Form(
             key: formKey,
             child: SingleChildScrollView(
@@ -102,10 +160,12 @@ class _IkanScreenState extends State<IkanScreen> {
                       labelText: 'Jenis ikan',
                       hintText: 'Contoh: Lele, Nila, Patin',
                     ),
-                    validator: (v) =>
-                        v == null || v.trim().isEmpty
-                            ? 'Jenis ikan wajib diisi'
-                            : null,
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return 'Jenis ikan wajib diisi';
+                      }
+                      return null;
+                    },
                   ),
                   TextFormField(
                     controller: jumlah,
@@ -113,11 +173,15 @@ class _IkanScreenState extends State<IkanScreen> {
                       labelText: 'Jumlah bibit (ekor)',
                     ),
                     keyboardType: TextInputType.number,
-                    validator: (v) {
-                      final n = int.tryParse(v ?? '');
-                      if (n == null || n <= 0) {
-                        return 'Masukkan jumlah yang benar';
+                    validator: (value) {
+                      final angka = int.tryParse(
+                        (value ?? '').trim(),
+                      );
+
+                      if (angka == null || angka <= 0) {
+                        return 'Masukkan jumlah lebih dari 0';
                       }
+
                       return null;
                     },
                   ),
@@ -163,6 +227,7 @@ class _IkanScreenState extends State<IkanScreen> {
                     decoration: const InputDecoration(
                       labelText: 'Keterangan (opsional)',
                     ),
+                    maxLines: 2,
                   ),
                 ],
               ),
@@ -177,24 +242,39 @@ class _IkanScreenState extends State<IkanScreen> {
               onPressed: () async {
                 if (!formKey.currentState!.validate()) return;
 
-                await DatabaseHelper.instance.insertIkan(
-                  IkanModel(
-                    kolamId: kolamId,
-                    namaIkan: nama.text.trim(),
-                    jumlah: int.parse(jumlah.text),
-                    tanggalTebar: tanggal,
-                    keterangan: keterangan.text.trim(),
-                  ),
+                final data = IkanModel(
+                  id: ikan?.id,
+                  kolamId: kolamId,
+                  namaIkan: nama.text.trim(),
+                  jumlah: int.parse(jumlah.text.trim()),
+                  tanggalTebar: tanggal,
+                  keterangan: keterangan.text.trim(),
                 );
 
-                if (dialogContext.mounted) {
-                  Navigator.pop(dialogContext);
-                }
+                try {
+                  if (edit) {
+                    await DatabaseHelper.instance.updateIkan(data);
+                  } else {
+                    await DatabaseHelper.instance.insertIkan(data);
+                  }
 
-                await context.read<AppProvider>().refreshIkan();
-                await muatIkan();
+                  await context.read<AppProvider>().refreshIkan();
+
+                  if (!dialogContext.mounted) return;
+
+                  Navigator.pop(dialogContext);
+                  await muatIkan();
+                } catch (e) {
+                  if (!dialogContext.mounted) return;
+
+                  ScaffoldMessenger.of(dialogContext).showSnackBar(
+                    SnackBar(
+                      content: Text('Gagal menyimpan data ikan: $e'),
+                    ),
+                  );
+                }
               },
-              child: const Text('Simpan'),
+              child: Text(edit ? 'Simpan Perubahan' : 'Simpan'),
             ),
           ],
         ),
@@ -209,18 +289,23 @@ class _IkanScreenState extends State<IkanScreen> {
   Future<void> hapusIkan(int id) async {
     final konfirmasi = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('Hapus Data Ikan?'),
         content: const Text(
-          'Data ikan yang dihapus tidak dapat dikembalikan.',
+          'Catatan pertumbuhan ikan ini juga dapat ikut terhapus. '
+          'Apakah kamu yakin?',
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text('Batal'),
           ),
           ElevatedButton(
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
             child: const Text('Hapus'),
           ),
         ],
@@ -229,9 +314,20 @@ class _IkanScreenState extends State<IkanScreen> {
 
     if (konfirmasi != true) return;
 
-    await DatabaseHelper.instance.deleteIkan(id);
-    await context.read<AppProvider>().refreshIkan();
-    await muatIkan();
+    try {
+      await DatabaseHelper.instance.deleteIkan(id);
+
+      if (!mounted) return;
+
+      await context.read<AppProvider>().refreshIkan();
+      await muatIkan();
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal menghapus ikan: $e')),
+      );
+    }
   }
 
   String namaKolam(int id, AppProvider provider) {
@@ -245,14 +341,7 @@ class _IkanScreenState extends State<IkanScreen> {
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<AppProvider>();
-
-    final ikanTerfilter = daftarIkan.where((ikan) {
-      final namaIkan = ikan.namaIkan.toLowerCase();
-      final nama = namaKolam(ikan.kolamId, provider).toLowerCase();
-      final kata = kataKunci.toLowerCase();
-
-      return namaIkan.contains(kata) || nama.contains(kata);
-    }).toList();
+    final ikanTerfilter = getDataTerfilter(provider);
 
     return Scaffold(
       appBar: AppBar(
@@ -260,7 +349,7 @@ class _IkanScreenState extends State<IkanScreen> {
         backgroundColor: Colors.teal,
         foregroundColor: Colors.white,
       ),
-      body: loading
+      body: loading || provider.isLoading || provider.isLoadingIkan
           ? const Center(child: CircularProgressIndicator())
           : errorMessage != null
               ? Center(
@@ -269,49 +358,114 @@ class _IkanScreenState extends State<IkanScreen> {
                     children: [
                       Text(errorMessage!),
                       ElevatedButton(
-                        onPressed: muatIkan,
+                        onPressed: () async {
+                          await provider.loadKolam();
+                          await provider.loadIkan();
+                          await muatIkan();
+                        },
                         child: const Text('Coba Lagi'),
                       ),
                     ],
                   ),
                 )
-              : daftarIkan.isEmpty
-                  ? const Center(
-                      child: Text('Belum ada data ikan.'),
-                    )
-                  : Column(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: TextField(
-                            controller: pencarianController,
-                            onChanged: (value) {
-                              setState(() {
-                                kataKunci = value.trim();
-                              });
-                            },
-                            decoration: InputDecoration(
-                              hintText: 'Cari jenis ikan atau kolam...',
-                              prefixIcon: const Icon(Icons.search),
-                              suffixIcon: kataKunci.isNotEmpty
-                                  ? IconButton(
-                                      icon: const Icon(Icons.clear),
-                                      onPressed: () {
-                                        pencarianController.clear();
-                                        setState(() {
-                                          kataKunci = '';
-                                        });
-                                      },
-                                    )
-                                  : null,
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
+              : Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: TextField(
+                        controller: pencarianController,
+                        onChanged: (value) {
+                          setState(() => kataKunci = value.trim());
+                        },
+                        decoration: InputDecoration(
+                          hintText: 'Cari jenis ikan atau kolam...',
+                          prefixIcon: const Icon(Icons.search),
+                          suffixIcon: kataKunci.isEmpty
+                              ? null
+                              : IconButton(
+                                  icon: const Icon(Icons.clear),
+                                  onPressed: () {
+                                    pencarianController.clear();
+                                    setState(() => kataKunci = '');
+                                  },
+                                ),
+                          border: const OutlineInputBorder(),
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: DropdownButtonFormField<int?>(
+                              value: filterKolamId,
+                              decoration: const InputDecoration(
+                                labelText: 'Filter kolam',
+                                border: OutlineInputBorder(),
                               ),
+                              items: [
+                                const DropdownMenuItem<int?>(
+                                  value: null,
+                                  child: Text('Semua kolam'),
+                                ),
+                                ...provider.kolamList.map((kolam) {
+                                  return DropdownMenuItem<int?>(
+                                    value: kolam.id,
+                                    child: Text(kolam.nama),
+                                  );
+                                }),
+                              ],
+                              onChanged: (value) {
+                                setState(() => filterKolamId = value);
+                              },
                             ),
                           ),
-                        ),
-                        Expanded(
-                          child: ikanTerfilter.isEmpty
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: DropdownButtonFormField<String>(
+                              value: urutan,
+                              decoration: const InputDecoration(
+                                labelText: 'Urutkan',
+                                border: OutlineInputBorder(),
+                              ),
+                              items: const [
+                                DropdownMenuItem(
+                                  value: 'Terbaru',
+                                  child: Text('Terbaru'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'Jumlah terbanyak',
+                                  child: Text('Terbanyak'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'Jumlah tersedikit',
+                                  child: Text('Tersedikit'),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'Nama A-Z',
+                                  child: Text('Nama A-Z'),
+                                ),
+                              ],
+                              onChanged: (value) {
+                                if (value != null) {
+                                  setState(() => urutan = value);
+                                }
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: daftarIkan.isEmpty
+                          ? const Center(
+                              child: Text('Belum ada data ikan.'),
+                            )
+                          : ikanTerfilter.isEmpty
                               ? const Center(
                                   child: Text(
                                     'Data ikan tidak ditemukan.',
@@ -323,7 +477,8 @@ class _IkanScreenState extends State<IkanScreen> {
                                     final ikan = ikanTerfilter[index];
 
                                     return Card(
-                                      margin: const EdgeInsets.symmetric(
+                                      margin:
+                                          const EdgeInsets.symmetric(
                                         horizontal: 12,
                                         vertical: 6,
                                       ),
@@ -341,26 +496,36 @@ class _IkanScreenState extends State<IkanScreen> {
                                           '${ikan.tanggalTebar.year}',
                                         ),
                                         isThreeLine: true,
-                                        trailing: IconButton(
-                                          icon: const Icon(
-                                            Icons.delete,
-                                            color: Colors.red,
-                                          ),
-                                          onPressed: () =>
-                                              hapusIkan(ikan.id!),
+                                        trailing: PopupMenuButton<String>(
+                                          onSelected: (value) {
+                                            if (value == 'edit') {
+                                              bukaForm(ikan: ikan);
+                                            } else if (value == 'hapus') {
+                                              hapusIkan(ikan.id!);
+                                            }
+                                          },
+                                          itemBuilder: (context) => [
+                                            const PopupMenuItem(
+                                              value: 'edit',
+                                              child: Text('Edit'),
+                                            ),
+                                            const PopupMenuItem(
+                                              value: 'hapus',
+                                              child: Text('Hapus'),
+                                            ),
+                                          ],
                                         ),
                                       ),
                                     );
                                   },
                                 ),
-                        ),
-                      ],
                     ),
+                  ],
+                ),
       floatingActionButton: FloatingActionButton(
-        onPressed: tambahIkan,
+        onPressed: () => bukaForm(),
         child: const Icon(Icons.add),
       ),
     );
   }
 }
-

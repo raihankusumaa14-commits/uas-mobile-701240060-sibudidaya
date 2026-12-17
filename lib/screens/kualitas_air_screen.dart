@@ -1,7 +1,7 @@
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../models/kolam_model.dart';
 import '../models/kualitas_air_model.dart';
 import '../services/database_helper.dart';
 import '../providers/app_provider.dart';
@@ -119,6 +119,7 @@ class _KualitasAirScreenState extends State<KualitasAirScreen> {
                         keyboardType:
                             const TextInputType.numberWithOptions(
                           decimal: true,
+                          signed: true,
                         ),
                         decoration: const InputDecoration(
                           labelText: 'Suhu Air (°C)',
@@ -128,8 +129,10 @@ class _KualitasAirScreenState extends State<KualitasAirScreen> {
                             (value ?? '').replaceAll(',', '.'),
                           );
 
-                          if (suhu == null) {
-                            return 'Masukkan suhu yang valid';
+                          if (suhu == null ||
+                              !suhu.isFinite ||
+                              suhu < 0) {
+                            return 'Masukkan suhu valid (minimal 0°C)';
                           }
 
                           return null;
@@ -140,6 +143,7 @@ class _KualitasAirScreenState extends State<KualitasAirScreen> {
                         keyboardType:
                             const TextInputType.numberWithOptions(
                           decimal: true,
+                          signed: true,
                         ),
                         decoration: const InputDecoration(
                           labelText: 'pH Air',
@@ -149,7 +153,10 @@ class _KualitasAirScreenState extends State<KualitasAirScreen> {
                             (value ?? '').replaceAll(',', '.'),
                           );
 
-                          if (ph == null || ph < 0 || ph > 14) {
+                          if (ph == null ||
+                              !ph.isFinite ||
+                              ph < 0 ||
+                              ph > 14) {
                             return 'Masukkan pH antara 0–14';
                           }
 
@@ -342,4 +349,3 @@ class _KualitasAirScreenState extends State<KualitasAirScreen> {
     );
   }
 }
-

@@ -235,7 +235,7 @@ class _KualitasAirScreenState extends State<KualitasAirScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     DropdownButtonFormField<int>(
-                      value: selectedKolamId,
+                      initialValue: selectedKolamId,
                       decoration: const InputDecoration(
                         labelText: 'Pilih Kolam',
                       ),
@@ -641,7 +641,7 @@ class _KualitasAirScreenState extends State<KualitasAirScreen> {
                             children: [
                               Expanded(
                                 child: DropdownButtonFormField<int?>(
-                                  value: filterKolamId,
+                                  initialValue: filterKolamId,
                                   decoration: const InputDecoration(
                                     labelText: 'Filter kolam',
                                     border: OutlineInputBorder(),
@@ -666,7 +666,7 @@ class _KualitasAirScreenState extends State<KualitasAirScreen> {
                               const SizedBox(width: 8),
                               Expanded(
                                 child: DropdownButtonFormField<String>(
-                                  value: urutan,
+                                  initialValue: urutan,
                                   decoration: const InputDecoration(
                                     labelText: 'Urutkan',
                                     border: OutlineInputBorder(),

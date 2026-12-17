@@ -14,12 +14,30 @@ class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._internal();
 
   static Database? _database;
+  static Future<Database>? _databaseFuture;
 
   Future<Database> get database async {
     if (_database != null) return _database!;
 
-    _database = await _initDatabase();
-    return _database!;
+    if (_databaseFuture != null) {
+      return _databaseFuture!;
+    }
+
+    final future = _initDatabase();
+    _databaseFuture = future;
+
+    try {
+      final db = await future;
+      _database = db;
+      return db;
+    } catch (_) {
+      _databaseFuture = null;
+      rethrow;
+    } finally {
+      if (_database != null) {
+        _databaseFuture = null;
+      }
+    }
   }
 
   Future<Database> _initDatabase() async {
@@ -106,6 +124,14 @@ class DatabaseHelper {
     }
   }
 
+  void _validasiHasilUpdate(int hasil, String namaTabel) {
+    if (hasil == 0) {
+      throw StateError(
+        'Data $namaTabel tidak ditemukan atau sudah dihapus.',
+      );
+    }
+  }
+
   // ==================== DATA KOLAM ====================
 
   Future<int> insertKolam(KolamModel data) async {
@@ -115,7 +141,10 @@ class DatabaseHelper {
 
   Future<List<KolamModel>> getAllKolam() async {
     final db = await database;
-    final result = await db.query('kolam', orderBy: 'id DESC');
+    final result = await db.query(
+      'kolam',
+      orderBy: 'id DESC',
+    );
 
     return result.map((e) => KolamModel.fromMap(e)).toList();
   }
@@ -124,12 +153,15 @@ class DatabaseHelper {
     _validasiId(data.id);
 
     final db = await database;
-    return db.update(
+    final hasil = await db.update(
       'kolam',
       data.toMap(),
       where: 'id = ?',
       whereArgs: [data.id],
     );
+
+    _validasiHasilUpdate(hasil, 'kolam');
+    return hasil;
   }
 
   Future<int> deleteKolam(int id) async {
@@ -152,7 +184,10 @@ class DatabaseHelper {
 
   Future<List<IkanModel>> getAllIkan() async {
     final db = await database;
-    final result = await db.query('ikan', orderBy: 'id DESC');
+    final result = await db.query(
+      'ikan',
+      orderBy: 'id DESC',
+    );
 
     return result.map((e) => IkanModel.fromMap(e)).toList();
   }
@@ -161,12 +196,15 @@ class DatabaseHelper {
     _validasiId(data.id);
 
     final db = await database;
-    return db.update(
+    final hasil = await db.update(
       'ikan',
       data.toMap(),
       where: 'id = ?',
       whereArgs: [data.id],
     );
+
+    _validasiHasilUpdate(hasil, 'ikan');
+    return hasil;
   }
 
   Future<int> deleteIkan(int id) async {
@@ -189,7 +227,10 @@ class DatabaseHelper {
 
   Future<List<PakanModel>> getAllPakan() async {
     final db = await database;
-    final result = await db.query('pakan', orderBy: 'id DESC');
+    final result = await db.query(
+      'pakan',
+      orderBy: 'id DESC',
+    );
 
     return result.map((e) => PakanModel.fromMap(e)).toList();
   }
@@ -198,12 +239,15 @@ class DatabaseHelper {
     _validasiId(data.id);
 
     final db = await database;
-    return db.update(
+    final hasil = await db.update(
       'pakan',
       data.toMap(),
       where: 'id = ?',
       whereArgs: [data.id],
     );
+
+    _validasiHasilUpdate(hasil, 'pakan');
+    return hasil;
   }
 
   Future<int> deletePakan(int id) async {
@@ -231,19 +275,24 @@ class DatabaseHelper {
       orderBy: 'id DESC',
     );
 
-    return result.map((e) => PertumbuhanModel.fromMap(e)).toList();
+    return result
+        .map((e) => PertumbuhanModel.fromMap(e))
+        .toList();
   }
 
   Future<int> updatePertumbuhan(PertumbuhanModel data) async {
     _validasiId(data.id);
 
     final db = await database;
-    return db.update(
+    final hasil = await db.update(
       'pertumbuhan',
       data.toMap(),
       where: 'id = ?',
       whereArgs: [data.id],
     );
+
+    _validasiHasilUpdate(hasil, 'pertumbuhan');
+    return hasil;
   }
 
   Future<int> deletePertumbuhan(int id) async {
@@ -271,19 +320,24 @@ class DatabaseHelper {
       orderBy: 'id DESC',
     );
 
-    return result.map((e) => KualitasAirModel.fromMap(e)).toList();
+    return result
+        .map((e) => KualitasAirModel.fromMap(e))
+        .toList();
   }
 
   Future<int> updateKualitasAir(KualitasAirModel data) async {
     _validasiId(data.id);
 
     final db = await database;
-    return db.update(
+    final hasil = await db.update(
       'kualitas_air',
       data.toMap(),
       where: 'id = ?',
       whereArgs: [data.id],
     );
+
+    _validasiHasilUpdate(hasil, 'kualitas_air');
+    return hasil;
   }
 
   Future<int> deleteKualitasAir(int id) async {

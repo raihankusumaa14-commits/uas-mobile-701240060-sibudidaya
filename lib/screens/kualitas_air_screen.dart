@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -16,6 +15,7 @@ class KualitasAirScreen extends StatefulWidget {
 
 class _KualitasAirScreenState extends State<KualitasAirScreen> {
   List<KualitasAirModel> kualitasList = [];
+
   bool isLoading = true;
   String? errorMessage;
 
@@ -55,13 +55,13 @@ class _KualitasAirScreenState extends State<KualitasAirScreen> {
     });
 
     try {
-      final kualitas =
+      final hasil =
           await DatabaseHelper.instance.getAllKualitasAir();
 
       if (!mounted) return;
 
       setState(() {
-        kualitasList = kualitas;
+        kualitasList = hasil;
         isLoading = false;
       });
     } catch (e) {
@@ -86,7 +86,9 @@ class _KualitasAirScreenState extends State<KualitasAirScreen> {
     AppProvider provider,
   ) {
     final hasil = kualitasList.where((data) {
-      final nama = namaKolam(data.kolamId, provider).toLowerCase();
+      final nama =
+          namaKolam(data.kolamId, provider).toLowerCase();
+
       final keterangan = data.keterangan.toLowerCase();
       final kata = kataKunci.toLowerCase();
 
@@ -112,8 +114,36 @@ class _KualitasAirScreenState extends State<KualitasAirScreen> {
     return hasil;
   }
 
+  String? validasiSuhu(String? value) {
+    final angka = double.tryParse(
+      (value ?? '').trim().replaceAll(',', '.'),
+    );
+
+    if (angka == null || !angka.isFinite || angka < 0) {
+      return 'Masukkan suhu valid (minimal 0°C)';
+    }
+
+    return null;
+  }
+
+  String? validasiPh(String? value) {
+    final angka = double.tryParse(
+      (value ?? '').trim().replaceAll(',', '.'),
+    );
+
+    if (angka == null ||
+        !angka.isFinite ||
+        angka < 0 ||
+        angka > 14) {
+      return 'Masukkan pH antara 0–14';
+    }
+
+    return null;
+  }
+
   Future<void> showForm({KualitasAirModel? data}) async {
-    final kolamList = context.read<AppProvider>().kolamList;
+    final provider = context.read<AppProvider>();
+    final kolamList = provider.kolamList;
 
     if (kolamList.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -138,180 +168,153 @@ class _KualitasAirScreenState extends State<KualitasAirScreen> {
       text: data?.keterangan ?? '',
     );
 
-    int? selectedKolamId = data?.kolamId ?? kolamList.first.id;
+    int? selectedKolamId =
+        data?.kolamId ?? kolamList.first.id;
+
     DateTime tanggal = data?.tanggal ?? DateTime.now();
 
     await showDialog(
       context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              title: Text(
-                data == null
-                    ? 'Tambah Data Kualitas Air'
-                    : 'Edit Kualitas Air',
-              ),
-              content: SingleChildScrollView(
-                child: Form(
-                  key: formKey,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      DropdownButtonFormField<int>(
-                        value: selectedKolamId,
-                        decoration: const InputDecoration(
-                          labelText: 'Pilih Kolam',
-                        ),
-                        items: kolamList.map((kolam) {
-                          return DropdownMenuItem<int>(
-                            value: kolam.id,
-                            child: Text(kolam.nama),
-                          );
-                        }).toList(),
-                        onChanged: (value) {
-                          setDialogState(() {
-                            selectedKolamId = value;
-                          });
-                        },
-                        validator: (value) =>
-                            value == null ? 'Pilih kolam' : null,
-                      ),
-                      TextFormField(
-                        controller: suhuController,
-                        keyboardType:
-                            const TextInputType.numberWithOptions(
-                          decimal: true,
-                          signed: true,
-                        ),
-                        decoration: const InputDecoration(
-                          labelText: 'Suhu Air (°C)',
-                        ),
-                        validator: (value) {
-                          final suhu = double.tryParse(
-                            (value ?? '').trim().replaceAll(',', '.'),
-                          );
-
-                          if (suhu == null ||
-                              !suhu.isFinite ||
-                              suhu < 0) {
-                            return 'Masukkan suhu valid (minimal 0°C)';
-                          }
-
-                          return null;
-                        },
-                      ),
-                      TextFormField(
-                        controller: phController,
-                        keyboardType:
-                            const TextInputType.numberWithOptions(
-                          decimal: true,
-                          signed: true,
-                        ),
-                        decoration: const InputDecoration(
-                          labelText: 'pH Air',
-                        ),
-                        validator: (value) {
-                          final ph = double.tryParse(
-                            (value ?? '').trim().replaceAll(',', '.'),
-                          );
-
-                          if (ph == null ||
-                              !ph.isFinite ||
-                              ph < 0 ||
-                              ph > 14) {
-                            return 'Masukkan pH antara 0–14';
-                          }
-
-                          return null;
-                        },
-                      ),
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('Tanggal pemeriksaan'),
-                        subtitle: Text(
-                          '${tanggal.day}/${tanggal.month}/${tanggal.year}',
-                        ),
-                        trailing: const Icon(Icons.calendar_month),
-                        onTap: () async {
-                          final picked = await showDatePicker(
-                            context: context,
-                            initialDate: tanggal,
-                            firstDate: DateTime(2000),
-                            lastDate: DateTime.now(),
-                          );
-
-                          if (picked != null) {
-                            setDialogState(() => tanggal = picked);
-                          }
-                        },
-                      ),
-                      TextFormField(
-                        controller: keteranganController,
-                        decoration: const InputDecoration(
-                          labelText: 'Keterangan (opsional)',
-                        ),
-                        maxLines: 2,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogContext),
-                  child: const Text('Batal'),
-                ),
-                ElevatedButton(
-                  onPressed: () async {
-                    if (!formKey.currentState!.validate() ||
-                        selectedKolamId == null) {
-                      return;
-                    }
-
-                    final kualitas = KualitasAirModel(
-                      id: data?.id,
-                      kolamId: selectedKolamId!,
-                      suhu: double.parse(
-                        suhuController.text.trim().replaceAll(',', '.'),
-                      ),
-                      ph: double.parse(
-                        phController.text.trim().replaceAll(',', '.'),
-                      ),
-                      tanggal: tanggal,
-                      keterangan: keteranganController.text.trim(),
-                    );
-
-                    try {
-                      if (data == null) {
-                        await DatabaseHelper.instance
-                            .insertKualitasAir(kualitas);
-                      } else {
-                        await DatabaseHelper.instance
-                            .updateKualitasAir(kualitas);
-                      }
-
-                      if (!dialogContext.mounted) return;
-
-                      Navigator.pop(dialogContext);
-                      await loadData();
-                    } catch (e) {
-                      if (!dialogContext.mounted) return;
-
-                      ScaffoldMessenger.of(dialogContext).showSnackBar(
-                        SnackBar(
-                          content: Text('Gagal menyimpan data: $e'),
-                        ),
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(
+            data == null
+                ? 'Tambah Data Kualitas Air'
+                : 'Edit Kualitas Air',
+          ),
+          content: SingleChildScrollView(
+            child: Form(
+              key: formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<int>(
+                    value: selectedKolamId,
+                    decoration: const InputDecoration(
+                      labelText: 'Pilih Kolam',
+                    ),
+                    items: kolamList.map((kolam) {
+                      return DropdownMenuItem<int>(
+                        value: kolam.id,
+                        child: Text(kolam.nama),
                       );
-                    }
-                  },
-                  child: const Text('Simpan'),
-                ),
-              ],
-            );
-          },
-        );
-      },
+                    }).toList(),
+                    onChanged: (value) {
+                      setDialogState(() {
+                        selectedKolamId = value;
+                      });
+                    },
+                    validator: (value) =>
+                        value == null ? 'Pilih kolam' : null,
+                  ),
+                  TextFormField(
+                    controller: suhuController,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(
+                      decimal: true,
+                      signed: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Suhu Air (°C)',
+                    ),
+                    validator: validasiSuhu,
+                  ),
+                  TextFormField(
+                    controller: phController,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(
+                      decimal: true,
+                      signed: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'pH Air',
+                    ),
+                    validator: validasiPh,
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Tanggal pemeriksaan'),
+                    subtitle: Text(
+                      '${tanggal.day}/${tanggal.month}/${tanggal.year}',
+                    ),
+                    trailing: const Icon(Icons.calendar_month),
+                    onTap: () async {
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate: tanggal,
+                        firstDate: DateTime(2000),
+                        lastDate: DateTime.now(),
+                      );
+
+                      if (picked != null) {
+                        setDialogState(() => tanggal = picked);
+                      }
+                    },
+                  ),
+                  TextFormField(
+                    controller: keteranganController,
+                    decoration: const InputDecoration(
+                      labelText: 'Keterangan (opsional)',
+                    ),
+                    maxLines: 2,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Batal'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                if (!formKey.currentState!.validate() ||
+                    selectedKolamId == null) {
+                  return;
+                }
+
+                final kualitas = KualitasAirModel(
+                  id: data?.id,
+                  kolamId: selectedKolamId!,
+                  suhu: double.parse(
+                    suhuController.text.trim().replaceAll(',', '.'),
+                  ),
+                  ph: double.parse(
+                    phController.text.trim().replaceAll(',', '.'),
+                  ),
+                  tanggal: tanggal,
+                  keterangan: keteranganController.text.trim(),
+                );
+
+                try {
+                  if (data == null) {
+                    await DatabaseHelper.instance
+                        .insertKualitasAir(kualitas);
+                  } else {
+                    await DatabaseHelper.instance
+                        .updateKualitasAir(kualitas);
+                  }
+
+                  if (!dialogContext.mounted) return;
+
+                  Navigator.pop(dialogContext);
+                  await loadData();
+                } catch (e) {
+                  if (!dialogContext.mounted) return;
+
+                  ScaffoldMessenger.of(dialogContext).showSnackBar(
+                    SnackBar(
+                      content: Text('Gagal menyimpan data: $e'),
+                    ),
+                  );
+                }
+              },
+              child: const Text('Simpan'),
+            ),
+          ],
+        ),
+      ),
     );
 
     suhuController.dispose();
@@ -353,17 +356,101 @@ class _KualitasAirScreenState extends State<KualitasAirScreen> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal menghapus data: $e')),
+        SnackBar(
+          content: Text('Gagal menghapus data: $e'),
+        ),
       );
     }
+  }
+
+  Widget ringkasanTerakhir(List<KualitasAirModel> data) {
+    if (data.isEmpty) return const SizedBox.shrink();
+
+    final terbaru = [...data]
+      ..sort((a, b) => b.tanggal.compareTo(a.tanggal));
+
+    final terakhir = terbaru.first;
+
+    return Card(
+      margin: const EdgeInsets.fromLTRB(12, 12, 12, 5),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Pemeriksaan Terakhir',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Suhu air'),
+                      Text(
+                        '${terakhir.suhu.toStringAsFixed(1)} °C',
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('pH air'),
+                      Text(
+                        terakhir.ph.toStringAsFixed(1),
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Tanggal: ${terakhir.tanggal.day}/'
+              '${terakhir.tanggal.month}/'
+              '${terakhir.tanggal.year}',
+            ),
+            const Text(
+              'Nilai ini merupakan hasil pencatatan, '
+              'bukan penilaian otomatis keamanan air.',
+              style: TextStyle(
+                fontSize: 11,
+                color: Colors.grey,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget buatGrafik({
     required String judul,
     required String satuan,
-    required List<double> nilai,
+    required List<KualitasAirModel> data,
+    required double Function(KualitasAirModel) ambilNilai,
+    required double? batasMinimum,
+    required double? batasMaksimum,
   }) {
-    if (nilai.isEmpty) return const SizedBox.shrink();
+    if (data.isEmpty) return const SizedBox.shrink();
+
+    final nilai = data.map(ambilNilai).toList();
 
     final minimum = nilai.reduce((a, b) => a < b ? a : b);
     final maksimum = nilai.reduce((a, b) => a > b ? a : b);
@@ -374,29 +461,42 @@ class _KualitasAirScreenState extends State<KualitasAirScreen> {
         vertical: 5,
       ),
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               judul,
               style: const TextStyle(
-                fontWeight: FontWeight.bold,
                 fontSize: 16,
+                fontWeight: FontWeight.bold,
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 5),
             Text(
-              'Terendah: ${minimum.toStringAsFixed(1)} $satuan'
-              '  |  Tertinggi: ${maksimum.toStringAsFixed(1)} $satuan',
-              style: const TextStyle(fontSize: 12),
+              'Terendah: ${minimum.toStringAsFixed(1)} $satuan',
+            ),
+            Text(
+              'Tertinggi: ${maksimum.toStringAsFixed(1)} $satuan',
             ),
             const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,
-              height: 130,
+              height: 155,
               child: CustomPaint(
-                painter: GrafikKualitasPainter(nilai),
+                painter: GrafikKualitasPainter(
+                  nilai: nilai,
+                  tanggal: data.map((e) => e.tanggal).toList(),
+                  batasMinimum: batasMinimum,
+                  batasMaksimum: batasMaksimum,
+                ),
+              ),
+            ),
+            const Text(
+              'Urutan titik mengikuti tanggal pemeriksaan.',
+              style: TextStyle(
+                fontSize: 11,
+                color: Colors.grey,
               ),
             ),
           ],
@@ -420,8 +520,10 @@ class _KualitasAirScreenState extends State<KualitasAirScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Monitoring Kualitas Air'),
+        backgroundColor: Colors.teal,
+        foregroundColor: Colors.white,
       ),
-      body: isLoading
+      body: isLoading || provider.isLoading
           ? const Center(child: CircularProgressIndicator())
           : errorMessage != null
               ? Center(
@@ -436,183 +538,214 @@ class _KualitasAirScreenState extends State<KualitasAirScreen> {
                     ],
                   ),
                 )
-              : Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: TextField(
-                        controller: pencarianController,
-                        onChanged: (value) {
-                          setState(() => kataKunci = value.trim());
-                        },
-                        decoration: InputDecoration(
-                          hintText: 'Cari nama kolam atau keterangan...',
-                          prefixIcon: const Icon(Icons.search),
-                          suffixIcon: kataKunci.isEmpty
-                              ? null
-                              : IconButton(
-                                  icon: const Icon(Icons.clear),
-                                  onPressed: () {
-                                    pencarianController.clear();
-                                    setState(() => kataKunci = '');
-                                  },
-                                ),
-                          border: const OutlineInputBorder(),
-                        ),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                      ),
-                      child: Row(
+              : provider.errorMessage != null
+                  ? Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Expanded(
-                            child: DropdownButtonFormField<int?>(
-                              value: filterKolamId,
-                              decoration: const InputDecoration(
-                                labelText: 'Filter kolam',
-                                border: OutlineInputBorder(),
-                              ),
-                              items: [
-                                const DropdownMenuItem<int?>(
-                                  value: null,
-                                  child: Text('Semua kolam'),
-                                ),
-                                ...provider.kolamList.map((kolam) {
-                                  return DropdownMenuItem<int?>(
-                                    value: kolam.id,
-                                    child: Text(kolam.nama),
-                                  );
-                                }),
-                              ],
-                              onChanged: (value) {
-                                setState(() => filterKolamId = value);
-                              },
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: DropdownButtonFormField<String>(
-                              value: urutan,
-                              decoration: const InputDecoration(
-                                labelText: 'Urutkan',
-                                border: OutlineInputBorder(),
-                              ),
-                              items: const [
-                                DropdownMenuItem(
-                                  value: 'Terbaru',
-                                  child: Text('Terbaru'),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'Terlama',
-                                  child: Text('Terlama'),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'Suhu tertinggi',
-                                  child: Text('Suhu tertinggi'),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'Suhu terendah',
-                                  child: Text('Suhu terendah'),
-                                ),
-                              ],
-                              onChanged: (value) {
-                                if (value != null) {
-                                  setState(() => urutan = value);
-                                }
-                              },
-                            ),
+                          Text(provider.errorMessage!),
+                          ElevatedButton(
+                            onPressed: () async {
+                              await context
+                                  .read<AppProvider>()
+                                  .loadKolam();
+                            },
+                            child: const Text('Coba Lagi'),
                           ),
                         ],
                       ),
-                    ),
-                    Expanded(
-                      child: dataTerfilter.isEmpty
-                          ? const Center(
-                              child: Text(
-                                'Tidak ada data kualitas air.',
-                              ),
-                            )
-                          : ListView(
-                              children: [
-                                buatGrafik(
-                                  judul: 'Grafik Perubahan Suhu',
-                                  satuan: '°C',
-                                  nilai: dataGrafikTerakhir
-                                      .map((e) => e.suhu)
-                                      .toList(),
-                                ),
-                                buatGrafik(
-                                  judul: 'Grafik Perubahan pH',
-                                  satuan: 'pH',
-                                  nilai: dataGrafikTerakhir
-                                      .map((e) => e.ph)
-                                      .toList(),
-                                ),
-                                Padding(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    16,
-                                    12,
-                                    16,
-                                    4,
-                                  ),
-                                  child: Text(
-                                    'Riwayat Pemeriksaan '
-                                    '(${dataTerfilter.length})',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 16,
+                    )
+                  : Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: TextField(
+                            controller: pencarianController,
+                            onChanged: (value) {
+                              setState(() {
+                                kataKunci = value.trim();
+                              });
+                            },
+                            decoration: InputDecoration(
+                              hintText:
+                                  'Cari nama kolam atau keterangan...',
+                              prefixIcon: const Icon(Icons.search),
+                              suffixIcon: kataKunci.isEmpty
+                                  ? null
+                                  : IconButton(
+                                      icon: const Icon(Icons.clear),
+                                      onPressed: () {
+                                        pencarianController.clear();
+                                        setState(() => kataKunci = '');
+                                      },
                                     ),
-                                  ),
-                                ),
-                                ...dataTerfilter.map((data) {
-                                  return Card(
-                                    margin: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 5,
-                                    ),
-                                    child: ListTile(
-                                      title: Text(
-                                        namaKolam(data.kolamId, provider),
-                                      ),
-                                      subtitle: Text(
-                                        'Suhu: ${data.suhu} °C\n'
-                                        'pH: ${data.ph}\n'
-                                        'Tanggal: '
-                                        '${data.tanggal.day}/'
-                                        '${data.tanggal.month}/'
-                                        '${data.tanggal.year}\n'
-                                        '${data.keterangan}',
-                                      ),
-                                      isThreeLine: true,
-                                      trailing: PopupMenuButton<String>(
-                                        onSelected: (value) {
-                                          if (value == 'edit') {
-                                            showForm(data: data);
-                                          } else if (value == 'hapus') {
-                                            deleteData(data.id!);
-                                          }
-                                        },
-                                        itemBuilder: (context) => [
-                                          const PopupMenuItem(
-                                            value: 'edit',
-                                            child: Text('Edit'),
-                                          ),
-                                          const PopupMenuItem(
-                                            value: 'hapus',
-                                            child: Text('Hapus'),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  );
-                                }),
-                              ],
+                              border: const OutlineInputBorder(),
                             ),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: DropdownButtonFormField<int?>(
+                                  value: filterKolamId,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Filter kolam',
+                                    border: OutlineInputBorder(),
+                                  ),
+                                  items: [
+                                    const DropdownMenuItem<int?>(
+                                      value: null,
+                                      child: Text('Semua kolam'),
+                                    ),
+                                    ...provider.kolamList.map((kolam) {
+                                      return DropdownMenuItem<int?>(
+                                        value: kolam.id,
+                                        child: Text(kolam.nama),
+                                      );
+                                    }),
+                                  ],
+                                  onChanged: (value) {
+                                    setState(() => filterKolamId = value);
+                                  },
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: DropdownButtonFormField<String>(
+                                  value: urutan,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Urutkan',
+                                    border: OutlineInputBorder(),
+                                  ),
+                                  items: const [
+                                    DropdownMenuItem(
+                                      value: 'Terbaru',
+                                      child: Text('Terbaru'),
+                                    ),
+                                    DropdownMenuItem(
+                                      value: 'Terlama',
+                                      child: Text('Terlama'),
+                                    ),
+                                    DropdownMenuItem(
+                                      value: 'Suhu tertinggi',
+                                      child: Text('Suhu tertinggi'),
+                                    ),
+                                    DropdownMenuItem(
+                                      value: 'Suhu terendah',
+                                      child: Text('Suhu terendah'),
+                                    ),
+                                  ],
+                                  onChanged: (value) {
+                                    if (value != null) {
+                                      setState(() => urutan = value);
+                                    }
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Expanded(
+                          child: kualitasList.isEmpty
+                              ? const Center(
+                                  child: Text(
+                                    'Belum ada data kualitas air.',
+                                  ),
+                                )
+                              : dataTerfilter.isEmpty
+                                  ? const Center(
+                                      child: Text(
+                                        'Data kualitas air tidak ditemukan.',
+                                      ),
+                                    )
+                                  : ListView(
+                                      children: [
+                                        ringkasanTerakhir(dataTerfilter),
+                                        buatGrafik(
+                                          judul: 'Grafik Perubahan Suhu',
+                                          satuan: '°C',
+                                          data: dataGrafikTerakhir,
+                                          ambilNilai: (e) => e.suhu,
+                                          batasMinimum: null,
+                                          batasMaksimum: null,
+                                        ),
+                                        buatGrafik(
+                                          judul: 'Grafik Perubahan pH',
+                                          satuan: 'pH',
+                                          data: dataGrafikTerakhir,
+                                          ambilNilai: (e) => e.ph,
+                                          batasMinimum: 0,
+                                          batasMaksimum: 14,
+                                        ),
+                                        Padding(
+                                          padding:
+                                              const EdgeInsets.fromLTRB(
+                                            16, 12, 16, 4,
+                                          ),
+                                          child: Text(
+                                            'Riwayat Pemeriksaan '
+                                            '(${dataTerfilter.length})',
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 16,
+                                            ),
+                                          ),
+                                        ),
+                                        ...dataTerfilter.map((data) {
+                                          return Card(
+                                            margin:
+                                                const EdgeInsets.symmetric(
+                                              horizontal: 12,
+                                              vertical: 5,
+                                            ),
+                                            child: ListTile(
+                                              title: Text(
+                                                namaKolam(
+                                                  data.kolamId,
+                                                  provider,
+                                                ),
+                                              ),
+                                              subtitle: Text(
+                                                'Suhu: ${data.suhu} °C\n'
+                                                'pH: ${data.ph}\n'
+                                                'Tanggal: ${data.tanggal.day}/'
+                                                '${data.tanggal.month}/'
+                                                '${data.tanggal.year}\n'
+                                                '${data.keterangan}',
+                                              ),
+                                              isThreeLine: true,
+                                              trailing:
+                                                  PopupMenuButton<String>(
+                                                onSelected: (value) {
+                                                  if (value == 'edit') {
+                                                    showForm(data: data);
+                                                  } else if (value == 'hapus') {
+                                                    deleteData(data.id!);
+                                                  }
+                                                },
+                                                itemBuilder: (context) => [
+                                                  const PopupMenuItem(
+                                                    value: 'edit',
+                                                    child: Text('Edit'),
+                                                  ),
+                                                  const PopupMenuItem(
+                                                    value: 'hapus',
+                                                    child: Text('Hapus'),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          );
+                                        }),
+                                      ],
+                                    ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
       floatingActionButton: FloatingActionButton(
         onPressed: () => showForm(),
         child: const Icon(Icons.add),
@@ -623,18 +756,45 @@ class _KualitasAirScreenState extends State<KualitasAirScreen> {
 
 class GrafikKualitasPainter extends CustomPainter {
   final List<double> nilai;
+  final List<DateTime> tanggal;
+  final double? batasMinimum;
+  final double? batasMaksimum;
 
-  GrafikKualitasPainter(this.nilai);
+  GrafikKualitasPainter({
+    required this.nilai,
+    required this.tanggal,
+    this.batasMinimum,
+    this.batasMaksimum,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
     if (nilai.isEmpty) return;
 
-    const padding = 12.0;
-    final lebar = size.width - padding * 2;
-    final tinggi = size.height - padding * 2;
+    const kiri = 12.0;
+    const kanan = 12.0;
+    const atas = 12.0;
+    const bawah = 25.0;
 
-    final garisGrid = Paint()
+    final lebar = size.width - kiri - kanan;
+    final tinggi = size.height - atas - bawah;
+
+    final minimumData = nilai.reduce((a, b) => a < b ? a : b);
+    final maksimumData = nilai.reduce((a, b) => a > b ? a : b);
+
+    final minimum = batasMinimum ??
+        (minimumData == maksimumData
+            ? minimumData - 1
+            : minimumData);
+
+    final maksimum = batasMaksimum ??
+        (minimumData == maksimumData
+            ? maksimumData + 1
+            : maksimumData);
+
+    final rentang = maksimum - minimum;
+
+    final grid = Paint()
       ..color = Colors.grey.withValues(alpha: 0.3)
       ..strokeWidth = 1;
 
@@ -650,46 +810,77 @@ class GrafikKualitasPainter extends CustomPainter {
       ..style = PaintingStyle.fill;
 
     for (int i = 0; i < 4; i++) {
-      final y = padding + (tinggi / 3) * i;
+      final y = atas + (tinggi / 3) * i;
 
       canvas.drawLine(
-        Offset(padding, y),
-        Offset(size.width - padding, y),
-        garisGrid,
+        Offset(kiri, y),
+        Offset(size.width - kanan, y),
+        grid,
       );
     }
 
-    final minimum = nilai.reduce((a, b) => a < b ? a : b);
-    final maksimum = nilai.reduce((a, b) => a > b ? a : b);
-    final rentang = maksimum - minimum;
-
-    final path = Path();
+    final posisi = <Offset>[];
 
     for (int i = 0; i < nilai.length; i++) {
       final x = nilai.length == 1
-          ? size.width / 2
-          : padding + (lebar / (nilai.length - 1)) * i;
+          ? kiri + lebar / 2
+          : kiri + (i / (nilai.length - 1)) * lebar;
 
-      final normalisasi = rentang == 0
-          ? 0.5
-          : (nilai[i] - minimum) / rentang;
+      final normalisasi =
+          ((nilai[i] - minimum) / rentang).clamp(0.0, 1.0);
 
-      final y = padding + tinggi - (normalisasi * tinggi);
+      final y = atas + tinggi - normalisasi * tinggi;
 
+      posisi.add(Offset(x, y));
+    }
+
+    final path = Path();
+
+    for (int i = 0; i < posisi.length; i++) {
       if (i == 0) {
-        path.moveTo(x, y);
+        path.moveTo(posisi[i].dx, posisi[i].dy);
       } else {
-        path.lineTo(x, y);
+        path.lineTo(posisi[i].dx, posisi[i].dy);
       }
-
-      canvas.drawCircle(Offset(x, y), 4, titik);
     }
 
     canvas.drawPath(path, garis);
+
+    for (int i = 0; i < posisi.length; i++) {
+      canvas.drawCircle(posisi[i], 4, titik);
+
+      if (nilai.length <= 10) {
+        final label = '${tanggal[i].day}/${tanggal[i].month}';
+
+        final teks = TextPainter(
+          text: TextSpan(
+            text: label,
+            style: const TextStyle(
+              fontSize: 9,
+              color: Colors.grey,
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+
+        teks.paint(
+          canvas,
+          Offset(
+            posisi[i].dx - teks.width / 2,
+            size.height - teks.height,
+          ),
+        );
+      }
+    }
   }
 
   @override
-  bool shouldRepaint(covariant GrafikKualitasPainter oldDelegate) {
-    return oldDelegate.nilai != nilai;
+  bool shouldRepaint(
+    covariant GrafikKualitasPainter oldDelegate,
+  ) {
+    return oldDelegate.nilai != nilai ||
+        oldDelegate.tanggal != tanggal ||
+        oldDelegate.batasMinimum != batasMinimum ||
+        oldDelegate.batasMaksimum != batasMaksimum;
   }
 }

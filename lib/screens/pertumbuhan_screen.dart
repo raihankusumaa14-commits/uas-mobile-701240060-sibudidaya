@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -26,6 +27,9 @@ class _PertumbuhanScreenState extends State<PertumbuhanScreen> {
   String kataKunci = '';
   int? filterIkanId;
 
+  List<int> _idIkanTerakhir = [];
+  AppProvider? _providerTerpasang;
+
   @override
   void initState() {
     super.initState();
@@ -33,15 +37,56 @@ class _PertumbuhanScreenState extends State<PertumbuhanScreen> {
     Future.microtask(() async {
       if (!mounted) return;
 
-      await context.read<AppProvider>().loadIkan();
+      final provider = context.read<AppProvider>();
+
+      await provider.loadIkan();
 
       if (!mounted) return;
+
+      _idIkanTerakhir = provider.ikanList
+          .map((ikan) => ikan.id!)
+          .toList()
+        ..sort();
+
+      _providerTerpasang = provider;
+      provider.addListener(_periksaPerubahanIkan);
+
       await muatData();
     });
   }
 
+  void _periksaPerubahanIkan() {
+    if (!mounted) return;
+
+    final provider = _providerTerpasang;
+    if (provider == null) return;
+
+    final idSekarang = provider.ikanList
+        .map((ikan) => ikan.id!)
+        .toList()
+      ..sort();
+
+    final berubah =
+        _idIkanTerakhir.length != idSekarang.length ||
+        !_idIkanTerakhir.asMap().entries.every(
+          (entry) => entry.value == idSekarang[entry.key],
+        );
+
+    if (!berubah) return;
+
+    _idIkanTerakhir = idSekarang;
+
+    if (filterIkanId != null &&
+        !idSekarang.contains(filterIkanId)) {
+      filterIkanId = null;
+    }
+
+    muatData();
+  }
+
   @override
   void dispose() {
+    _providerTerpasang?.removeListener(_periksaPerubahanIkan);
     pencarianController.dispose();
     super.dispose();
   }
@@ -321,6 +366,9 @@ class _PertumbuhanScreenState extends State<PertumbuhanScreen> {
 
     try {
       await DatabaseHelper.instance.deletePertumbuhan(id);
+
+      if (!mounted) return;
+
       await muatData();
     } catch (e) {
       if (!mounted) return;
@@ -454,7 +502,7 @@ class _PertumbuhanScreenState extends State<PertumbuhanScreen> {
                             onPressed: () async {
                               await context
                                   .read<AppProvider>()
-                                  .loadIkan();
+                                  .refreshIkan();
                             },
                             child: const Text('Coba Lagi'),
                           ),
@@ -736,4 +784,3 @@ class GrafikPertumbuhanPainter extends CustomPainter {
         oldDelegate.tanggal != tanggal;
   }
 }
-

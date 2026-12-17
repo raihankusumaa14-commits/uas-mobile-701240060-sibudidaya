@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -11,6 +10,8 @@ import 'screens/pertumbuhan_screen.dart';
 import 'screens/kualitas_air_screen.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+
   runApp(
     ChangeNotifierProvider(
       create: (_) => AppProvider(),
@@ -114,12 +115,12 @@ class DashboardPage extends StatefulWidget {
 }
 
 class _DashboardPageState extends State<DashboardPage> {
-  Future<Map<String, int>>? statistik;
+  late Future<Map<String, int>> statistik;
 
   @override
   void initState() {
     super.initState();
-    muatStatistik();
+    statistik = ambilStatistik();
   }
 
   @override
@@ -133,6 +134,8 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   void muatStatistik() {
+    if (!mounted) return;
+
     setState(() {
       statistik = ambilStatistik();
     });
@@ -170,6 +173,22 @@ class _DashboardPageState extends State<DashboardPage> {
       'pertumbuhan': (pertumbuhan.first['total'] as num).toInt(),
       'kualitasAir': (kualitasAir.first['total'] as num).toInt(),
     };
+  }
+
+  Future<void> refreshStatistik() async {
+    final hasil = ambilStatistik();
+
+    if (!mounted) return;
+
+    setState(() {
+      statistik = hasil;
+    });
+
+    try {
+      await hasil;
+    } catch (_) {
+      // FutureBuilder menampilkan kondisi error.
+    }
   }
 
   Widget kartuStatistik(
@@ -220,8 +239,152 @@ class _DashboardPageState extends State<DashboardPage> {
           style: const TextStyle(fontWeight: FontWeight.bold),
         ),
         subtitle: Text(deskripsi),
-        trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+        trailing: const Icon(
+          Icons.arrow_forward_ios,
+          size: 16,
+        ),
         onTap: () => widget.onNavigate(index),
+      ),
+    );
+  }
+
+  Widget tampilanError() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.error_outline,
+              size: 48,
+              color: Colors.red,
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Gagal memuat statistik.',
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 12),
+            ElevatedButton.icon(
+              onPressed: muatStatistik,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Coba Lagi'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget tampilanDashboard(Map<String, int> data) {
+    return RefreshIndicator(
+      onRefresh: refreshStatistik,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(16),
+        children: [
+          const Text(
+            'Selamat Datang di SiBudidaya',
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Aplikasi Monitoring Pemeliharaan dan '
+            'Pertumbuhan Ikan Konsumsi.',
+          ),
+          const SizedBox(height: 24),
+          const Text(
+            'Ringkasan Budidaya',
+            style: TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 12),
+          GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            childAspectRatio: 1.45,
+            crossAxisSpacing: 10,
+            mainAxisSpacing: 10,
+            children: [
+              kartuStatistik(
+                'Total Kolam',
+                data['kolam'] ?? 0,
+                Icons.water,
+              ),
+              kartuStatistik(
+                'Data Penebaran Ikan',
+                data['ikan'] ?? 0,
+                Icons.set_meal,
+              ),
+              kartuStatistik(
+                'Populasi Ikan',
+                data['populasi'] ?? 0,
+                Icons.groups,
+              ),
+              kartuStatistik(
+                'Catatan Pakan',
+                data['pakan'] ?? 0,
+                Icons.restaurant,
+              ),
+              kartuStatistik(
+                'Catatan Pertumbuhan',
+                data['pertumbuhan'] ?? 0,
+                Icons.trending_up,
+              ),
+              kartuStatistik(
+                'Pemeriksaan Air',
+                data['kualitasAir'] ?? 0,
+                Icons.water_drop,
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          const Text(
+            'Menu Utama',
+            style: TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 12),
+          menuCard(
+            Icons.water,
+            'Data Kolam',
+            'Kelola informasi dan ukuran kolam',
+            1,
+          ),
+          menuCard(
+            Icons.set_meal,
+            'Data Ikan',
+            'Catat jenis dan jumlah ikan',
+            2,
+          ),
+          menuCard(
+            Icons.restaurant,
+            'Pencatatan Pakan',
+            'Catat pemberian pakan ikan',
+            3,
+          ),
+          menuCard(
+            Icons.trending_up,
+            'Pertumbuhan Ikan',
+            'Pantau berat dan panjang ikan',
+            4,
+          ),
+          menuCard(
+            Icons.water_drop,
+            'Kualitas Air',
+            'Catat suhu dan pH air kolam',
+            5,
+          ),
+        ],
       ),
     );
   }
@@ -250,140 +413,20 @@ class _DashboardPageState extends State<DashboardPage> {
             );
           }
 
-          if (snapshot.hasError) {
-            return Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text('Gagal memuat statistik.'),
-                  const SizedBox(height: 8),
-                  ElevatedButton(
-                    onPressed: muatStatistik,
-                    child: const Text('Coba Lagi'),
-                  ),
-                ],
-              ),
-            );
+          if (snapshot.hasError || !snapshot.hasData) {
+            return tampilanError();
           }
 
-          final data = snapshot.data!;
+          final data = snapshot.data;
 
-          return RefreshIndicator(
-            onRefresh: () async {
-              final hasil = ambilStatistik();
-              setState(() {
-                statistik = hasil;
-              });
-              await hasil;
-            },
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                const Text(
-                  'Selamat Datang di SiBudidaya',
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Aplikasi Monitoring Pemeliharaan dan '
-                  'Pertumbuhan Ikan Konsumsi.',
-                ),
-                const SizedBox(height: 24),
-                const Text(
-                  'Ringkasan Budidaya',
-                  style: TextStyle(
-                    fontSize: 19,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                GridView.count(
-                  crossAxisCount: 2,
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  childAspectRatio: 1.45,
-                  crossAxisSpacing: 10,
-                  mainAxisSpacing: 10,
-                  children: [
-                    kartuStatistik(
-                      'Total Kolam',
-                      data['kolam']!,
-                      Icons.water,
-                    ),
-                    kartuStatistik(
-                      'Data Penebaran Ikan',
-                      data['ikan']!,
-                      Icons.set_meal,
-                    ),
-                    kartuStatistik(
-                      'Populasi Ikan',
-                      data['populasi']!,
-                      Icons.groups,
-                    ),
-                    kartuStatistik(
-                      'Catatan Pakan',
-                      data['pakan']!,
-                      Icons.restaurant,
-                    ),
-                    kartuStatistik(
-                      'Catatan Pertumbuhan',
-                      data['pertumbuhan']!,
-                      Icons.trending_up,
-                    ),
-                    kartuStatistik(
-                      'Pemeriksaan Air',
-                      data['kualitasAir']!,
-                      Icons.water_drop,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-                const Text(
-                  'Menu Utama',
-                  style: TextStyle(
-                    fontSize: 19,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                menuCard(
-                  Icons.water,
-                  'Data Kolam',
-                  'Kelola informasi dan ukuran kolam',
-                  1,
-                ),
-                menuCard(
-                  Icons.set_meal,
-                  'Data Ikan',
-                  'Catat jenis dan jumlah ikan',
-                  2,
-                ),
-                menuCard(
-                  Icons.restaurant,
-                  'Pencatatan Pakan',
-                  'Catat pemberian pakan ikan',
-                  3,
-                ),
-                menuCard(
-                  Icons.trending_up,
-                  'Pertumbuhan Ikan',
-                  'Pantau berat dan panjang ikan',
-                  4,
-                ),
-                menuCard(
-                  Icons.water_drop,
-                  'Kualitas Air',
-                  'Catat suhu dan pH air kolam',
-                  5,
-                ),
-              ],
-            ),
-          );
+          if (data == null) {
+            return tampilanError();
+          }
+
+          return tampilanDashboard(data);
         },
       ),
     );
   }
 }
+

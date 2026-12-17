@@ -1,3 +1,4 @@
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -115,12 +116,13 @@ class _IkanScreenState extends State<IkanScreen> {
     DateTime tanggal = ikan?.tanggalTebar ?? DateTime.now();
 
     final formKey = GlobalKey<FormState>();
+    var isSaving = false;
 
     try {
       await showDialog(
         context: context,
         builder: (dialogContext) => StatefulBuilder(
-          builder: (context, setDialogState) => AlertDialog(
+          builder: (contextDialog, setDialogState) => AlertDialog(
             title: Text(
               edit ? 'Edit Data Ikan' : 'Tambah Data Ikan',
             ),
@@ -172,11 +174,13 @@ class _IkanScreenState extends State<IkanScreen> {
                           child: Text(kolam.nama),
                         );
                       }).toList(),
-                      onChanged: (value) {
-                        if (value != null) {
-                          setDialogState(() => kolamId = value);
-                        }
-                      },
+                      onChanged: isSaving
+                          ? null
+                          : (value) {
+                              if (value != null) {
+                                setDialogState(() => kolamId = value);
+                              }
+                            },
                     ),
                     ListTile(
                       contentPadding: EdgeInsets.zero,
@@ -185,18 +189,20 @@ class _IkanScreenState extends State<IkanScreen> {
                         '${tanggal.day}/${tanggal.month}/${tanggal.year}',
                       ),
                       trailing: const Icon(Icons.calendar_month),
-                      onTap: () async {
-                        final picked = await showDatePicker(
-                          context: context,
-                          initialDate: tanggal,
-                          firstDate: DateTime(2000),
-                          lastDate: DateTime.now(),
-                        );
+                      onTap: isSaving
+                          ? null
+                          : () async {
+                              final picked = await showDatePicker(
+                                context: contextDialog,
+                                initialDate: tanggal,
+                                firstDate: DateTime(2000),
+                                lastDate: DateTime.now(),
+                              );
 
-                        if (picked != null) {
-                          setDialogState(() => tanggal = picked);
-                        }
-                      },
+                              if (picked != null) {
+                                setDialogState(() => tanggal = picked);
+                              }
+                            },
                     ),
                     TextFormField(
                       controller: keterangan,
@@ -211,47 +217,67 @@ class _IkanScreenState extends State<IkanScreen> {
             ),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
+                onPressed: isSaving
+                    ? null
+                    : () => Navigator.pop(dialogContext),
                 child: const Text('Batal'),
               ),
               ElevatedButton(
-                onPressed: () async {
-                  if (!formKey.currentState!.validate()) return;
+                onPressed: isSaving
+                    ? null
+                    : () async {
+                        if (!formKey.currentState!.validate()) return;
 
-                  final data = IkanModel(
-                    id: ikan?.id,
-                    kolamId: kolamId,
-                    namaIkan: nama.text.trim(),
-                    jumlah: int.parse(jumlah.text.trim()),
-                    tanggalTebar: tanggal,
-                    keterangan: keterangan.text.trim(),
-                  );
+                        setDialogState(() => isSaving = true);
 
-                  try {
-                    if (edit) {
-                      await DatabaseHelper.instance.updateIkan(data);
-                    } else {
-                      await DatabaseHelper.instance.insertIkan(data);
-                    }
+                        final data = IkanModel(
+                          id: ikan?.id,
+                          kolamId: kolamId,
+                          namaIkan: nama.text.trim(),
+                          jumlah: int.parse(jumlah.text.trim()),
+                          tanggalTebar: tanggal,
+                          keterangan: keterangan.text.trim(),
+                        );
 
-                    await provider.refreshIkan();
+                        try {
+                          if (edit) {
+                            await DatabaseHelper.instance.updateIkan(data);
+                          } else {
+                            await DatabaseHelper.instance.insertIkan(data);
+                          }
 
-                    if (!dialogContext.mounted) return;
+                          if (!mounted || !dialogContext.mounted) return;
 
-                    Navigator.pop(dialogContext);
-                  } catch (e) {
-                    if (!dialogContext.mounted) return;
+                          await provider.refreshIkan();
 
-                    ScaffoldMessenger.of(dialogContext).showSnackBar(
-                      SnackBar(
-                        content: Text('Gagal menyimpan data ikan: $e'),
+                          if (!dialogContext.mounted) return;
+
+                          Navigator.pop(dialogContext);
+                        } catch (e) {
+                          if (!dialogContext.mounted) return;
+
+                          setDialogState(() => isSaving = false);
+
+                          ScaffoldMessenger.of(dialogContext).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Gagal menyimpan data ikan: $e',
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                child: isSaving
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                        ),
+                      )
+                    : Text(
+                        edit ? 'Simpan Perubahan' : 'Simpan',
                       ),
-                    );
-                  }
-                },
-                child: Text(
-                  edit ? 'Simpan Perubahan' : 'Simpan',
-                ),
               ),
             ],
           ),

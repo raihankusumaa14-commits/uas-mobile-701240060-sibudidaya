@@ -28,15 +28,23 @@ Universitas| UIN Sulthan Thaha Saifuddin Jambi
 - Pencarian dan Filter: Membantu menemukan data yang tersimpan.
 - Grafik: Menampilkan informasi perkembangan data tertentu.
 
-4. Teknologi yang Digunakan
+## 4. Teknologi dan Package
 
-- Flutter
-- Dart
-- SQLite
-- Material Design
-- Provider
-- sqflite
-- intl
+### Versi SDK
+- Flutter: 3.50.3
+- Dart: 3.14.3
+
+### Package yang Digunakan
+
+| Package | Versi | Fungsi |
+|---|---|---|
+| provider | ^6.1.5 | Pengelolaan state |
+| sqflite | ^2.4.2 | Database SQLite |
+| path | ^1.9.1 | Pengelolaan lokasi database |
+| intl | ^0.20.2 | Format tanggal |
+| material_ui | ^1.14.0 | Komponen antarmuka |
+| cupertino_icons | ^1.0.8 | Ikon aplikasi |
+| flutter_launcher_icons | ^0.14.4 | Membuat ikon aplikasi |
 
 5. Struktur Proyek
 
